@@ -7,10 +7,11 @@ import {
   Inbox,
   Check,
   X,
+  Calendar,
 } from 'lucide-react'
 import type { CategoryId, Transaction, TransactionType } from '../types/finance'
 import { CATEGORIES, CATEGORY_MAP } from '../constants/categories'
-import { formatRelativeDateHeader, formatTHB } from '../utils/format'
+import { formatRelativeDateHeader, formatSignedTHB, formatTHB } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
 
 interface TransactionListProps {
@@ -37,12 +38,14 @@ export function TransactionList({
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all')
   const [categoryFilter, setCategoryFilter] = useState<'all' | CategoryId>('all')
+  const [dateFilter, setDateFilter] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     const list = transactions
       .filter((tx) => {
+        if (dateFilter && tx.date !== dateFilter) return false
         if (typeFilter !== 'all' && tx.type !== typeFilter) return false
         if (categoryFilter !== 'all' && tx.categoryId !== categoryFilter) return false
         if (q) {
@@ -61,23 +64,45 @@ export function TransactionList({
       })
 
     return maxItems ? list.slice(0, maxItems) : list
-  }, [transactions, search, typeFilter, categoryFilter, maxItems])
+  }, [transactions, search, typeFilter, categoryFilter, dateFilter, maxItems])
 
   const groupedByDate = useMemo(() => {
-    const groups: { date: string; items: Transaction[]; dayNet: number }[] = []
-    const map = new Map<string, { items: Transaction[]; dayNet: number }>()
+    const groups: {
+      date: string
+      items: Transaction[]
+      dayIncome: number
+      dayExpense: number
+      dayNet: number
+    }[] = []
+    const map = new Map<
+      string,
+      { items: Transaction[]; dayIncome: number; dayExpense: number; dayNet: number }
+    >()
 
     for (const tx of filtered) {
-      const entry = map.get(tx.date) ?? { items: [], dayNet: 0 }
+      const entry = map.get(tx.date) ?? {
+        items: [],
+        dayIncome: 0,
+        dayExpense: 0,
+        dayNet: 0,
+      }
       entry.items.push(tx)
-      entry.dayNet += tx.type === 'income' ? tx.amount : -tx.amount
+      if (tx.type === 'income') entry.dayIncome += tx.amount
+      else entry.dayExpense += tx.amount
+      entry.dayNet = Math.round((entry.dayIncome - entry.dayExpense) * 100) / 100
       map.set(tx.date, entry)
     }
 
     for (const [date, data] of map.entries()) {
-      groups.push({ date, ...data })
+      groups.push({
+        date,
+        items: data.items,
+        dayIncome: Math.round(data.dayIncome * 100) / 100,
+        dayExpense: Math.round(data.dayExpense * 100) / 100,
+        dayNet: data.dayNet,
+      })
     }
-    return groups
+    return groups.sort((a, b) => b.date.localeCompare(a.date))
   }, [filtered])
 
   return (
@@ -115,7 +140,7 @@ export function TransactionList({
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <div className="inline-flex p-1 rounded-xl bg-[#EEF7F2] border border-emerald-100 shrink-0">
                 {(
                   [
@@ -152,6 +177,28 @@ export function TransactionList({
                   </option>
                 ))}
               </select>
+
+              <div className="relative flex items-center">
+                <Calendar className="w-3.5 h-3.5 text-emerald-600 absolute left-2.5 pointer-events-none" />
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  aria-label="กรองตามวันที่"
+                  className="pl-8 pr-2.5 py-1.5 text-xs font-medium rounded-xl border border-emerald-100 bg-[#F7FCF9] text-[#355347] focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+                />
+                {dateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setDateFilter('')}
+                    className="ml-1 w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center cursor-pointer"
+                    aria-label="ล้างตัวกรองวันที่"
+                    title="ล้างวันที่"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -172,19 +219,34 @@ export function TransactionList({
         <div className="space-y-4">
           {groupedByDate.map((group) => (
             <div key={group.date}>
-              {/* Date Group Header */}
-              <div className="flex items-center justify-between px-1 mb-2">
-                <span className="text-xs font-semibold text-[#547266]">
-                  {formatRelativeDateHeader(group.date)}
-                </span>
-                <span
-                  className={`text-xs font-semibold tabular-nums ${
-                    group.dayNet >= 0 ? 'text-emerald-700' : 'text-rose-500'
-                  }`}
-                >
-                  {group.dayNet >= 0 ? '+' : '-'}
-                  {formatTHB(group.dayNet)}
-                </span>
+              {/* Date Group Daily Summary Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 mb-2 rounded-2xl bg-[#F2FAF6] border border-emerald-100/90">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#112A22]">
+                    {formatRelativeDateHeader(group.date)}
+                  </span>
+                  <span className="text-[11px] text-[#648276]">
+                    ({group.items.length} รายการ)
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs tabular-nums">
+                  <span className="text-emerald-700 font-medium">
+                    รับ +{formatTHB(group.dayIncome)}
+                  </span>
+                  <span className="text-rose-500 font-medium">
+                    จ่าย -{formatTHB(group.dayExpense)}
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full font-bold ${
+                      group.dayNet >= 0
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-rose-100 text-rose-700'
+                    }`}
+                  >
+                    สุทธิ {formatSignedTHB(group.dayNet)}
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-2">

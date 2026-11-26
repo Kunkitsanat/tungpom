@@ -20,13 +20,15 @@ import {
 } from '../utils/format'
 import { CategoryDonutChart } from './CategoryDonutChart'
 import { TransactionList } from './TransactionList'
+import { TodaySummaryCard } from './TodaySummaryCard'
 
 interface MonthlyDashboardProps {
   transactions: Transaction[]
   selectedYear: number
   selectedMonth: number // 0..11
   onChangeMonth: (year: number, month: number) => void
-  onOpenAdd: (mode: 'manual' | 'slip') => void
+  onOpenAdd: (mode: 'manual' | 'slip', defaultDate?: string) => void
+  onOpenCalendar: (dateIso: string) => void
   onEdit: (tx: Transaction) => void
   onDelete: (id: string) => void
   onPreviewSlip: (tx: Transaction) => void
@@ -39,6 +41,7 @@ export function MonthlyDashboard({
   selectedMonth,
   onChangeMonth,
   onOpenAdd,
+  onOpenCalendar,
   onEdit,
   onDelete,
   onPreviewSlip,
@@ -95,6 +98,13 @@ export function MonthlyDashboard({
 
   return (
     <div className="space-y-5">
+      {/* Today's Summary Card — instant daily snapshot right on Home */}
+      <TodaySummaryCard
+        transactions={transactions}
+        onOpenCalendar={onOpenCalendar}
+        onAddToday={(dateIso) => onOpenAdd('manual', dateIso)}
+      />
+
       {/* Month Navigator Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-emerald-100/90 px-3.5 py-2.5 shadow-2xs">
         <div className="flex items-center gap-1.5">

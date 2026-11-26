@@ -1,15 +1,16 @@
 import { useState, useMemo } from 'react'
-import { CheckCircle2, Plus, ScanLine } from 'lucide-react'
+import { CheckCircle2, Plus, ScanLine, CalendarDays, ListOrdered } from 'lucide-react'
 import type { ActiveTab, Transaction } from './types/finance'
 import { useTransactions } from './hooks/useTransactions'
 import { Layout } from './components/Layout'
 import { MonthlyDashboard } from './components/MonthlyDashboard'
 import { TransactionList } from './components/TransactionList'
+import { DailyCalendarView } from './components/DailyCalendarView'
 import { YearlySummary } from './components/YearlySummary'
 import { TransactionModal } from './components/TransactionModal'
 import { SlipPreviewModal } from './components/SlipPreviewModal'
 import { DataManagementModal } from './components/DataManagementModal'
-import { THAI_MONTHS, toBuddhistYear } from './utils/format'
+import { THAI_MONTHS, getTodayISO, toBuddhistYear } from './utils/format'
 
 export function App() {
   const now = new Date()
@@ -17,8 +18,12 @@ export function App() {
   const [selectedYear, setSelectedYear] = useState(now.getFullYear())
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth())
 
+  const [historyViewMode, setHistoryViewMode] = useState<'list' | 'calendar'>('list')
+  const [selectedDailyDate, setSelectedDailyDate] = useState(getTodayISO())
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [addModalMode, setAddModalMode] = useState<'manual' | 'slip'>('manual')
+  const [modalDefaultDate, setModalDefaultDate] = useState<string | undefined>(undefined)
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const [previewSlipTx, setPreviewSlipTx] = useState<Transaction | null>(null)
   const [isDataModalOpen, setIsDataModalOpen] = useState(false)
@@ -42,15 +47,23 @@ export function App() {
     }, 2600)
   }
 
-  const handleOpenAdd = (mode: 'manual' | 'slip') => {
+  const handleOpenAdd = (mode: 'manual' | 'slip', defaultDate?: string) => {
     setEditingTx(null)
     setAddModalMode(mode)
+    setModalDefaultDate(defaultDate)
     setIsAddModalOpen(true)
+  }
+
+  const handleOpenCalendar = (dateIso: string) => {
+    setSelectedDailyDate(dateIso)
+    setHistoryViewMode('calendar')
+    setActiveTab('transactions')
   }
 
   const handleOpenEdit = (tx: Transaction) => {
     setEditingTx(tx)
     setAddModalMode('manual')
+    setModalDefaultDate(undefined)
     setIsAddModalOpen(true)
   }
 
@@ -71,6 +84,7 @@ export function App() {
         setSelectedYear(y)
         setSelectedMonth(m)
       }
+      setSelectedDailyDate(data.date)
       showToast('บันทึกรายการใหม่เรียบร้อยแล้ว')
     }
   }
@@ -106,11 +120,13 @@ export function App() {
             setSelectedMonth(m)
           }}
           onOpenAdd={handleOpenAdd}
+          onOpenCalendar={handleOpenCalendar}
           onEdit={handleOpenEdit}
           onDelete={handleDeleteTransaction}
           onPreviewSlip={setPreviewSlipTx}
           onViewAllTransactions={() => {
             setShowAllMonthsInList(false)
+            setHistoryViewMode('list')
             setActiveTab('transactions')
           }}
         />
@@ -119,35 +135,73 @@ export function App() {
       {activeTab === 'transactions' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-emerald-100/90 px-4 py-3 shadow-2xs">
-            <div className="inline-flex p-1 rounded-xl bg-[#EEF7F2] border border-emerald-100">
-              <button
-                type="button"
-                onClick={() => setShowAllMonthsInList(true)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  showAllMonthsInList
-                    ? 'bg-white text-emerald-800 shadow-xs'
-                    : 'text-[#5A756A] hover:text-[#112A22]'
-                }`}
-              >
-                ทุกเดือนทั้งหมด
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAllMonthsInList(false)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  !showAllMonthsInList
-                    ? 'bg-white text-emerald-800 shadow-xs'
-                    : 'text-[#5A756A] hover:text-[#112A22]'
-                }`}
-              >
-                เฉพาะ {THAI_MONTHS[selectedMonth]} {toBuddhistYear(selectedYear)}
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Switch between Daily List & Calendar View */}
+              <div className="inline-flex p-1 rounded-xl bg-[#EEF7F2] border border-emerald-100">
+                <button
+                  type="button"
+                  onClick={() => setHistoryViewMode('list')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    historyViewMode === 'list'
+                      ? 'bg-white text-emerald-800 shadow-xs'
+                      : 'text-[#5A756A] hover:text-[#112A22]'
+                  }`}
+                >
+                  <ListOrdered className="w-3.5 h-3.5" />
+                  ประวัติรายวัน
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryViewMode('calendar')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    historyViewMode === 'calendar'
+                      ? 'bg-white text-emerald-800 shadow-xs'
+                      : 'text-[#5A756A] hover:text-[#112A22]'
+                  }`}
+                >
+                  <CalendarDays className="w-3.5 h-3.5" />
+                  ปฏิทินรายวัน
+                </button>
+              </div>
+
+              {/* Scope filter for list mode */}
+              {historyViewMode === 'list' && (
+                <div className="inline-flex p-1 rounded-xl bg-[#F5FBF8] border border-emerald-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllMonthsInList(true)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      showAllMonthsInList
+                        ? 'bg-white text-emerald-800 shadow-xs'
+                        : 'text-[#5A756A] hover:text-[#112A22]'
+                    }`}
+                  >
+                    ทุกเดือน
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllMonthsInList(false)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      !showAllMonthsInList
+                        ? 'bg-white text-emerald-800 shadow-xs'
+                        : 'text-[#5A756A] hover:text-[#112A22]'
+                    }`}
+                  >
+                    {THAI_MONTHS[selectedMonth]} {toBuddhistYear(selectedYear)}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleOpenAdd('slip')}
+                onClick={() =>
+                  handleOpenAdd(
+                    'slip',
+                    historyViewMode === 'calendar' ? selectedDailyDate : undefined,
+                  )
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
               >
                 <ScanLine className="w-3.5 h-3.5" />
@@ -155,7 +209,12 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => handleOpenAdd('manual')}
+                onClick={() =>
+                  handleOpenAdd(
+                    'manual',
+                    historyViewMode === 'calendar' ? selectedDailyDate : undefined,
+                  )
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -164,18 +223,30 @@ export function App() {
             </div>
           </div>
 
-          <TransactionList
-            transactions={listTransactions}
-            title={
-              showAllMonthsInList
-                ? 'ประวัติรายรับ-รายจ่ายทั้งหมด'
-                : `รายการเดือน${THAI_MONTHS[selectedMonth]} ${toBuddhistYear(selectedYear)}`
-            }
-            showFilters
-            onEdit={handleOpenEdit}
-            onDelete={handleDeleteTransaction}
-            onPreviewSlip={setPreviewSlipTx}
-          />
+          {historyViewMode === 'calendar' ? (
+            <DailyCalendarView
+              transactions={transactions}
+              selectedDate={selectedDailyDate}
+              onSelectDate={setSelectedDailyDate}
+              onAddForDate={(dateIso) => handleOpenAdd('manual', dateIso)}
+              onEdit={handleOpenEdit}
+              onDelete={handleDeleteTransaction}
+              onPreviewSlip={setPreviewSlipTx}
+            />
+          ) : (
+            <TransactionList
+              transactions={listTransactions}
+              title={
+                showAllMonthsInList
+                  ? 'ประวัติรายรับ-รายจ่าย (สรุปแยกตามวัน)'
+                  : `รายการเดือน${THAI_MONTHS[selectedMonth]} ${toBuddhistYear(selectedYear)}`
+              }
+              showFilters
+              onEdit={handleOpenEdit}
+              onDelete={handleDeleteTransaction}
+              onPreviewSlip={setPreviewSlipTx}
+            />
+          )}
         </div>
       )}
 
@@ -197,9 +268,11 @@ export function App() {
         isOpen={isAddModalOpen}
         initialMode={addModalMode}
         editingTransaction={editingTx}
+        defaultDate={modalDefaultDate}
         onClose={() => {
           setIsAddModalOpen(false)
           setEditingTx(null)
+          setModalDefaultDate(undefined)
         }}
         onSave={handleSaveTransaction}
       />

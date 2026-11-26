@@ -28,6 +28,18 @@ export const THAI_SHORT_MONTHS = [
   'ธ.ค.',
 ]
 
+export const THAI_WEEKDAYS_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส']
+
+export const THAI_WEEKDAYS = [
+  'วันอาทิตย์',
+  'วันจันทร์',
+  'วันอังคาร',
+  'วันพุธ',
+  'วันพฤหัสบดี',
+  'วันศุกร์',
+  'วันเสาร์',
+]
+
 export function toBuddhistYear(year: number): number {
   return year + 543
 }
@@ -68,6 +80,15 @@ export function formatDateTH(isoDate: string): string {
   if (parts.length !== 3) return isoDate
   const [y, m, d] = parts
   return `${d} ${THAI_SHORT_MONTHS[m - 1]} ${toBuddhistYear(y)}`
+}
+
+export function formatFullDateTH(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number)
+  if (parts.length !== 3) return isoDate
+  const [y, m, d] = parts
+  const dt = new Date(y, m - 1, d)
+  const weekday = THAI_WEEKDAYS[dt.getDay()] ?? ''
+  return `${weekday}ที่ ${d} ${THAI_MONTHS[m - 1]} ${toBuddhistYear(y)}`
 }
 
 export function formatRelativeDateHeader(isoDate: string): string {
