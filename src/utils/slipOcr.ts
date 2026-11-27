@@ -115,6 +115,11 @@ function createPreviewThumbnail(img: HTMLImageElement, maxWidth = 480): string {
   return canvas.toDataURL('image/jpeg', 0.74)
 }
 
+export async function createQuickSlipThumbnail(file: File): Promise<string> {
+  const img = await loadImageFromFile(file)
+  return createPreviewThumbnail(img, 420)
+}
+
 /**
  * Prepares a clean, watermark-reduced grayscale canvas for accurate Thai OCR.
  * Also detects dark-mode screenshots and inverts them so text is dark-on-light.

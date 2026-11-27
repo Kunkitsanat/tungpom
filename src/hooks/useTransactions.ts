@@ -64,6 +64,21 @@ export function useTransactions() {
     [],
   )
 
+  const addTransactionsBatch = useCallback(
+    (inputs: Omit<Transaction, 'id' | 'createdAt'>[]) => {
+      if (inputs.length === 0) return []
+      const nowMs = Date.now()
+      const created: Transaction[] = inputs.map((input, idx) => ({
+        ...input,
+        id: `tx-${nowMs}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+        createdAt: new Date(nowMs + idx).toISOString(),
+      }))
+      setTransactions((prev) => [...created, ...prev])
+      return created
+    },
+    [],
+  )
+
   const updateTransaction = useCallback(
     (id: string, updates: Omit<Transaction, 'id' | 'createdAt'>) => {
       setTransactions((prev) =>
@@ -103,6 +118,7 @@ export function useTransactions() {
     transactions,
     storageWarning,
     addTransaction,
+    addTransactionsBatch,
     updateTransaction,
     deleteTransaction,
     resetToDemo,

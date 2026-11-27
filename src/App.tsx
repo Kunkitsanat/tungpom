@@ -33,6 +33,7 @@ export function App() {
     transactions,
     storageWarning,
     addTransaction,
+    addTransactionsBatch,
     updateTransaction,
     deleteTransaction,
     resetToDemo,
@@ -87,6 +88,26 @@ export function App() {
       setSelectedDailyDate(data.date)
       showToast('บันทึกรายการใหม่เรียบร้อยแล้ว')
     }
+  }
+
+  const handleSaveBatch = (items: Omit<Transaction, 'id' | 'createdAt'>[]) => {
+    if (items.length === 0) return
+    addTransactionsBatch(items)
+    // Focus the most recent date in the saved batch
+    const latestDate = items
+      .map((i) => i.date)
+      .sort((a, b) => b.localeCompare(a))[0]
+    if (latestDate) {
+      const [yStr, mStr] = latestDate.split('-')
+      const y = Number(yStr)
+      const m = Number(mStr) - 1
+      if (!Number.isNaN(y) && !Number.isNaN(m) && m >= 0 && m <= 11) {
+        setSelectedYear(y)
+        setSelectedMonth(m)
+      }
+      setSelectedDailyDate(latestDate)
+    }
+    showToast(`บันทึกสลิปทั้งหมด ${items.length} รายการเรียบร้อยแล้ว`)
   }
 
   const handleDeleteTransaction = (id: string) => {
@@ -275,6 +296,7 @@ export function App() {
           setModalDefaultDate(undefined)
         }}
         onSave={handleSaveTransaction}
+        onSaveBatch={handleSaveBatch}
       />
 
       <SlipPreviewModal

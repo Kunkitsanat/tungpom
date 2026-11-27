@@ -25,6 +25,7 @@ import {
   type DemoSlipPreset,
 } from '../utils/slipOcr'
 import { CategoryIcon } from './CategoryIcon'
+import { BatchSlipUploader } from './BatchSlipUploader'
 
 interface TransactionModalProps {
   isOpen: boolean
@@ -33,6 +34,7 @@ interface TransactionModalProps {
   defaultDate?: string
   onClose: () => void
   onSave: (data: Omit<Transaction, 'id' | 'createdAt'>, editingId?: string) => void
+  onSaveBatch?: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => void
 }
 
 const QUICK_AMOUNTS = [50, 100, 250, 500, 1000]
@@ -44,8 +46,10 @@ export function TransactionModal({
   defaultDate,
   onClose,
   onSave,
+  onSaveBatch,
 }: TransactionModalProps) {
   const [entryMode, setEntryMode] = useState<'manual' | 'slip'>(initialMode)
+  const [batchCount, setBatchCount] = useState(0)
   const [type, setType] = useState<TransactionType>('expense')
   const [amountStr, setAmountStr] = useState('')
   const [categoryId, setCategoryId] = useState<CategoryId>('food')
@@ -74,6 +78,7 @@ export function TransactionModal({
     setScanStage('')
     setScanProgress(0)
     setShowRawText(false)
+    setBatchCount(0)
 
     if (editingTransaction) {
       setEntryMode('manual')
@@ -210,6 +215,8 @@ export function TransactionModal({
     onClose()
   }
 
+  const isBatchSlipMode = !editingTransaction && entryMode === 'slip'
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0B241B]/45 backdrop-blur-[3px] p-0 sm:p-4"
@@ -217,17 +224,27 @@ export function TransactionModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="animate-modal-up w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-emerald-100/80 overflow-hidden">
+      <div
+        className={`animate-modal-up w-full ${
+          isBatchSlipMode && batchCount > 0 ? 'sm:max-w-2xl' : 'sm:max-w-lg'
+        } max-h-[92dvh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-emerald-100/80 overflow-hidden transition-[max-width] duration-200`}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-emerald-100/80 bg-gradient-to-r from-[#ECFDF5] to-white shrink-0">
           <div>
             <h2 className="text-lg font-semibold text-[#112A22]">
-              {editingTransaction ? 'แก้ไขรายการ' : 'บันทึกรายการใหม่'}
+              {editingTransaction
+                ? 'แก้ไขรายการ'
+                : isBatchSlipMode
+                  ? 'อัปโหลดสลิป (หลายรูปได้)'
+                  : 'บันทึกรายการใหม่'}
             </h2>
             <p className="text-xs text-[#547266]">
               {editingTransaction
                 ? 'ปรับปรุงยอดเงิน หมวดหมู่ หรือรายละเอียดย้อนหลัง'
-                : 'กรอกเองหรืออัปโหลดสลิปเพื่อดึงยอดเงินอัตโนมัติ'}
+                : isBatchSlipMode
+                  ? 'เลือกหลายรูปพร้อมกัน อ่านยอดทีละใบ และกดบันทึกทั้งหมดในครั้งเดียว'
+                  : 'กรอกเองหรืออัปโหลดสลิปเพื่อดึงยอดเงินอัตโนมัติ'}
             </p>
           </div>
           <button
@@ -240,10 +257,9 @@ export function TransactionModal({
           </button>
         </div>
 
-        {/* Scrollable body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-5 flex-1">
-          {/* Entry mode tabs (Manual vs Slip) for new records */}
-          {!editingTransaction && (
+        {/* Entry mode tabs (Manual vs Batch Slip) for new records */}
+        {!editingTransaction && (
+          <div className="px-5 pt-3.5 pb-1 shrink-0 bg-white">
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#EEF7F2] rounded-2xl border border-emerald-100">
               <button
                 type="button"
@@ -270,10 +286,28 @@ export function TransactionModal({
                 อัปโหลดสลิป
               </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Slip Upload / Scanner Section */}
-          {(entryMode === 'slip' || slipImage) && (
+        {isBatchSlipMode ? (
+          <BatchSlipUploader
+            defaultDate={defaultDate}
+            onItemsCountChange={setBatchCount}
+            onCancel={onClose}
+            onSaveBatch={(batchItems) => {
+              if (onSaveBatch) {
+                onSaveBatch(batchItems)
+              } else {
+                batchItems.forEach((item) => onSave(item))
+              }
+              onClose()
+            }}
+          />
+        ) : (
+        /* Scrollable Manual / Edit body */
+        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-5 flex-1">
+          {/* Slip Preview / Replace Section when editing a record with an attached slip */}
+          {slipImage && (
             <div className="space-y-3">
               <input
                 ref={fileInputRef}
@@ -646,6 +680,7 @@ export function TransactionModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   )
