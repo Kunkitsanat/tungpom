@@ -11,12 +11,13 @@ import {
   CalendarDays,
 } from 'lucide-react'
 import type { Transaction } from '../types/finance'
+import { useLanguage } from '../i18n/LanguageContext'
 import {
-  THAI_MONTHS,
-  formatMonthYearTH,
+  formatDisplayYear,
+  formatMonthYear,
   formatSignedTHB,
   formatTHB,
-  toBuddhistYear,
+  getMonths,
 } from '../utils/format'
 import { CategoryDonutChart } from './CategoryDonutChart'
 import { TransactionList } from './TransactionList'
@@ -47,6 +48,8 @@ export function MonthlyDashboard({
   onPreviewSlip,
   onViewAllTransactions,
 }: MonthlyDashboardProps) {
+  const { lang, t } = useLanguage()
+  const months = getMonths(lang)
   const now = new Date()
   const isCurrentMonth =
     selectedYear === now.getFullYear() && selectedMonth === now.getMonth()
@@ -58,22 +61,30 @@ export function MonthlyDashboard({
     [transactions, monthKey],
   )
 
-  const { totalIncome, totalExpense, netBalance, savingsRate } = useMemo(() => {
-    let income = 0
-    let expense = 0
-    for (const tx of monthTransactions) {
-      if (tx.type === 'income') income += tx.amount
-      else expense += tx.amount
-    }
-    const net = income - expense
-    const rate = income > 0 ? (net / income) * 100 : 0
-    return {
-      totalIncome: income,
-      totalExpense: expense,
-      netBalance: net,
-      savingsRate: rate,
-    }
-  }, [monthTransactions])
+  const { totalIncome, totalExpense, netBalance, incomeCount, expenseCount } =
+    useMemo(() => {
+      let income = 0
+      let expense = 0
+      let incCount = 0
+      let expCount = 0
+      for (const tx of monthTransactions) {
+        if (tx.type === 'income') {
+          income += tx.amount
+          incCount += 1
+        } else {
+          expense += tx.amount
+          expCount += 1
+        }
+      }
+      const net = income - expense
+      return {
+        totalIncome: income,
+        totalExpense: expense,
+        netBalance: net,
+        incomeCount: incCount,
+        expenseCount: expCount,
+      }
+    }, [monthTransactions])
 
   const isPositive = netBalance >= 0
 
@@ -97,227 +108,233 @@ export function MonthlyDashboard({
   }, [transactions, now])
 
   return (
-    <div className="space-y-5">
-      {/* Today's Summary Card — instant daily snapshot right on Home */}
-      <TodaySummaryCard
-        transactions={transactions}
-        onOpenCalendar={onOpenCalendar}
-        onAddToday={(dateIso) => onOpenAdd('manual', dateIso)}
-      />
-
-      {/* Month Navigator Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-emerald-100/90 px-3.5 py-2.5 shadow-2xs">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handlePrevMonth}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#456357] hover:bg-emerald-50 hover:text-emerald-800 transition-colors cursor-pointer"
-            aria-label="เดือนก่อนหน้า"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-
-          <div className="flex items-center gap-1.5 px-1">
-            <CalendarDays className="w-4 h-4 text-emerald-600 hidden sm:block" />
-            <select
-              value={selectedMonth}
-              onChange={(e) => onChangeMonth(selectedYear, Number(e.target.value))}
-              aria-label="เลือกเดือน"
-              className="font-display text-sm sm:text-base font-semibold text-[#112A22] bg-transparent hover:bg-emerald-50 rounded-lg px-1.5 py-1 focus:outline-none cursor-pointer"
+    <div className="space-y-8">
+      {/* Editorial Top Bar — Quiet Month Navigation & Primary Actions */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#E2E6DC]">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7D8A80]">
+            {t.dashboard.eyebrow}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1.5">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              className="w-8 h-8 rounded-lg border border-[#E2E6DC] bg-white hover:bg-[#EFF2E9] text-[#4C5950] hover:text-[#1C241E] flex items-center justify-center active:scale-95 transition-all duration-150 cursor-pointer"
+              aria-label={t.dashboard.prevMonth}
             >
-              {THAI_MONTHS.map((m, idx) => (
-                <option key={m} value={idx}>
-                  {m}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedYear}
-              onChange={(e) => onChangeMonth(Number(e.target.value), selectedMonth)}
-              aria-label="เลือกปี พ.ศ."
-              className="font-display text-sm sm:text-base font-semibold text-emerald-700 bg-transparent hover:bg-emerald-50 rounded-lg px-1.5 py-1 focus:outline-none cursor-pointer"
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+
+            <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#E2E6DC]">
+              <CalendarDays className="w-3.5 h-3.5 text-[#397D54] hidden sm:block ml-0.5" strokeWidth={1.5} />
+              <select
+                value={selectedMonth}
+                onChange={(e) => onChangeMonth(selectedYear, Number(e.target.value))}
+                aria-label={t.dashboard.selectMonth}
+                className="font-display text-sm sm:text-base font-semibold text-[#1C241E] bg-transparent hover:bg-[#F6F7F2] rounded-md px-1.5 py-0.5 focus:outline-none cursor-pointer"
+              >
+                {months.map((m, idx) => (
+                  <option key={m} value={idx}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={selectedYear}
+                onChange={(e) => onChangeMonth(Number(e.target.value), selectedMonth)}
+                aria-label={t.dashboard.selectYear}
+                className="font-num text-sm sm:text-base font-semibold text-[#397D54] bg-transparent hover:bg-[#F6F7F2] rounded-md px-1.5 py-0.5 focus:outline-none cursor-pointer"
+              >
+                {yearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {formatDisplayYear(y, lang)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              className="w-8 h-8 rounded-lg border border-[#E2E6DC] bg-white hover:bg-[#EFF2E9] text-[#4C5950] hover:text-[#1C241E] flex items-center justify-center active:scale-95 transition-all duration-150 cursor-pointer"
+              aria-label={t.dashboard.nextMonth}
             >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {toBuddhistYear(y)}
-                </option>
-              ))}
-            </select>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+
+            {!isCurrentMonth && (
+              <button
+                type="button"
+                onClick={() => onChangeMonth(now.getFullYear(), now.getMonth())}
+                className="ml-1 text-xs font-medium text-[#397D54] bg-[#DCE6D5] hover:bg-[#CFE0C5] border border-[#C6D5BC] px-3 py-1.5 rounded-lg active:scale-95 transition-all duration-150 cursor-pointer"
+              >
+                {t.common.thisMonth}
+              </button>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={handleNextMonth}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#456357] hover:bg-emerald-50 hover:text-emerald-800 transition-colors cursor-pointer"
-            aria-label="เดือนถัดไป"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          {!isCurrentMonth && (
-            <button
-              type="button"
-              onClick={() => onChangeMonth(now.getFullYear(), now.getMonth())}
-              className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
-            >
-              เดือนนี้
-            </button>
-          )}
-          <div className="hidden sm:flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenAdd('slip')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <ScanLine className="w-4 h-4" />
-              สแกนสลิป
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenAdd('manual')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white text-xs font-semibold shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              บันทึกรายการ
-            </button>
-          </div>
+        <div className="hidden sm:flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenAdd('slip')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D7DDD0] bg-white hover:bg-[#EFF2E9] text-[#397D54] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
+          >
+            <ScanLine className="w-4 h-4" strokeWidth={1.5} />
+            {t.dashboard.scanSlip}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAdd('manual')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#397D54] hover:bg-[#2E6644] border border-[#2E6644] text-[#F6F7F2] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
+            {t.dashboard.recordItem}
+          </button>
         </div>
       </div>
 
-      {/* Hero Balance + Income / Expense KPI Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Net Balance Hero Card — clearly highlights Positive (Green) vs Negative (Rose/Red) */}
-        <div
-          className={`lg:col-span-6 rounded-3xl p-5 sm:p-6 border relative overflow-hidden transition-colors ${
-            isPositive
-              ? 'bg-gradient-to-br from-[#10B981] via-[#059669] to-[#047857] text-white border-emerald-400/40 shadow-lg shadow-emerald-600/20'
-              : 'bg-gradient-to-br from-[#F43F5E] via-[#E11D48] to-[#BE123C] text-white border-rose-400/40 shadow-lg shadow-rose-600/20'
-          }`}
-        >
-          {/* Decorative soft circles */}
-          <div className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/10 pointer-events-none" />
-          <div className="absolute -right-2 -bottom-12 w-28 h-28 rounded-full bg-white/10 pointer-events-none" />
-
-          <div className="relative z-10 flex flex-col justify-between h-full gap-4">
-            <div className="flex items-start justify-between gap-2">
+      {/* Bento Row 1: Asymmetric 8 : 4 Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left Bento Stack (8 cols) */}
+        <div className="lg:col-span-8 flex flex-col gap-4">
+          {/* Hero Net Balance — Solid Flat Matcha (or Calm Terracotta if negative) */}
+          <div
+            className={`rounded-2xl p-6 sm:p-8 border transition-colors ${
+              isPositive
+                ? 'bg-[#397D54] text-[#F6F7F2] border-[#2E6644]'
+                : 'bg-[#8E3631] text-[#F6F7F2] border-[#752B27]'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-white/85">
-                  ยอดคงเหลือสุทธิ • {formatMonthYearTH(selectedYear, selectedMonth)}
+                <p className="text-[11px] font-medium tracking-wide text-[#DCE6D5]/90">
+                  {t.dashboard.netBalanceTitle(formatMonthYear(selectedYear, selectedMonth, lang))}
                 </p>
-                <p className="text-3xl sm:text-4xl font-bold tabular-nums tracking-tight mt-1.5">
+                <p className="text-3xl sm:text-5xl font-semibold font-num tracking-tight mt-2.5 leading-none">
                   {formatSignedTHB(netBalance)}
                 </p>
               </div>
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-xs shrink-0 ${
-                  isPositive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-white/20 text-white'
-                }`}
-              >
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-medium bg-[#F6F7F2]/12 border border-[#F6F7F2]/20 text-[#F6F7F2] shrink-0">
                 {isPositive ? (
                   <>
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    เป็นบวก
+                    <TrendingUp className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    {t.dashboard.positiveBadge}
                   </>
                 ) : (
                   <>
-                    <TrendingDown className="w-3.5 h-3.5" />
-                    ติดลบ
+                    <TrendingDown className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    {t.dashboard.negativeBadge}
                   </>
                 )}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/20 text-xs text-white/90">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-7 border-t border-dashed border-[#F6F7F2]/25 text-xs text-[#DCE6D5]/90">
               <span>
                 {isPositive
-                  ? totalIncome > 0
-                    ? `ออมได้ ${savingsRate.toFixed(1)}% ของรายรับเดือนนี้`
-                    : 'ยังไม่มีรายรับในเดือนนี้'
-                  : `รายจ่ายเกินรายรับอยู่ ${formatTHB(Math.abs(netBalance))}`}
+                  ? monthTransactions.length > 0
+                    ? t.dashboard.countsBreakdown(incomeCount, expenseCount)
+                    : t.dashboard.noItemsInMonth
+                  : t.dashboard.deficitNotice(formatTHB(Math.abs(netBalance)))}
               </span>
-              <span className="font-medium">{monthTransactions.length} รายการ</span>
+              <span className="font-num font-medium">
+                {t.common.itemsCount(monthTransactions.length)}
+              </span>
+            </div>
+          </div>
+
+          {/* Asymmetric 7 : 5 Sub-Row for Income & Expense */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 flex-1">
+            <div className="sm:col-span-7 bg-white rounded-2xl border border-[#E2E6DC] p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#637066]">
+                  {t.dashboard.totalIncome}
+                </span>
+                <span className="w-8 h-8 rounded-lg bg-[#EAF0E6] border border-[#D4E0CE] text-[#397D54] flex items-center justify-center shrink-0">
+                  <ArrowDownLeft className="w-4 h-4" strokeWidth={1.5} />
+                </span>
+              </div>
+              <div className="mt-5 flex items-baseline justify-between gap-2 flex-wrap">
+                <p className="text-2xl sm:text-[26px] font-semibold font-num text-[#397D54] tracking-tight">
+                  {formatTHB(totalIncome)}
+                </p>
+                <p className="text-[11px] text-[#7D8A80] font-num">
+                  {t.common.itemsCount(incomeCount)}
+                </p>
+              </div>
+            </div>
+
+            <div className="sm:col-span-5 bg-[#EFF2E9] rounded-2xl border border-[#DCE1D6] p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#637066]">
+                  {t.dashboard.totalExpense}
+                </span>
+                <span className="w-8 h-8 rounded-lg bg-[#F9ECEA] border border-[#E7CFCB] text-[#A8423B] flex items-center justify-center shrink-0">
+                  <ArrowUpRight className="w-4 h-4" strokeWidth={1.5} />
+                </span>
+              </div>
+              <div className="mt-5 flex items-baseline justify-between gap-2 flex-wrap">
+                <p className="text-2xl sm:text-[26px] font-semibold font-num text-[#A8423B] tracking-tight">
+                  {formatTHB(totalExpense)}
+                </p>
+                <p className="text-[11px] text-[#7D8A80] font-num">
+                  {t.common.itemsCount(expenseCount)}
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Income & Expense Summary Cards */}
-        <div className="lg:col-span-6 grid grid-cols-2 gap-4">
-          {/* Total Income */}
-          <div className="bg-white rounded-3xl border border-emerald-100/90 p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#547266]">รายรับรวม</span>
-              <span className="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <ArrowDownLeft className="w-4 h-4" />
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-xl sm:text-2xl font-bold tabular-nums text-emerald-700">
-                {formatTHB(totalIncome)}
-              </p>
-              <p className="text-[11px] text-[#6A867A] mt-1">
-                {monthTransactions.filter((t) => t.type === 'income').length} รายการรับเข้า
-              </p>
-            </div>
-          </div>
-
-          {/* Total Expense */}
-          <div className="bg-white rounded-3xl border border-emerald-100/90 p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#547266]">รายจ่ายรวม</span>
-              <span className="w-9 h-9 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <ArrowUpRight className="w-4 h-4" />
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-xl sm:text-2xl font-bold tabular-nums text-rose-600">
-                {formatTHB(totalExpense)}
-              </p>
-              <p className="text-[11px] text-[#6A867A] mt-1">
-                {monthTransactions.filter((t) => t.type === 'expense').length} รายการจ่ายออก
-              </p>
-            </div>
-          </div>
+        {/* Right Bento Column (4 cols): Daily Receipt Snapshot */}
+        <div className="lg:col-span-4">
+          <TodaySummaryCard
+            transactions={transactions}
+            onOpenCalendar={onOpenCalendar}
+            onAddToday={(dateIso) => onOpenAdd('manual', dateIso)}
+          />
         </div>
       </div>
 
       {/* Mobile Quick Action Row */}
-      <div className="grid grid-cols-2 gap-2.5 sm:hidden">
+      <div className="grid grid-cols-2 gap-3 sm:hidden">
         <button
           type="button"
           onClick={() => onOpenAdd('manual')}
-          className="flex items-center justify-center gap-2 py-3 rounded-2xl bg-emerald-500 text-white text-sm font-semibold shadow-sm shadow-emerald-500/20 active:scale-[0.99] transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 py-3 rounded-xl bg-[#397D54] text-[#F6F7F2] border border-[#2E6644] text-sm font-medium active:scale-95 transition-all duration-150 cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
-          จดรายการใหม่
+          <Plus className="w-4 h-4" strokeWidth={1.5} />
+          {t.dashboard.recordItemMobile}
         </button>
         <button
           type="button"
           onClick={() => onOpenAdd('slip')}
-          className="flex items-center justify-center gap-2 py-3 rounded-2xl bg-white border border-emerald-200 text-emerald-800 text-sm font-semibold active:scale-[0.99] transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 py-3 rounded-xl bg-white border border-[#D7DDD0] text-[#397D54] text-sm font-medium active:scale-95 transition-all duration-150 cursor-pointer"
         >
-          <ScanLine className="w-4 h-4 text-emerald-600" />
-          อัปโหลดสลิป
+          <ScanLine className="w-4 h-4" strokeWidth={1.5} />
+          {t.dashboard.uploadSlipMobile}
         </button>
       </div>
 
-      {/* Donut Chart */}
-      <CategoryDonutChart transactions={monthTransactions} />
+      {/* Bento Row 2: Asymmetric 5 : 7 Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-5">
+          <CategoryDonutChart transactions={monthTransactions} compact />
+        </div>
 
-      {/* Recent Transactions of Selected Month */}
-      <TransactionList
-        transactions={monthTransactions}
-        title={`รายการเดือน${THAI_MONTHS[selectedMonth]}`}
-        showFilters={false}
-        maxItems={6}
-        onViewAll={onViewAllTransactions}
-        onEdit={onEdit}
-        onDelete={onDelete}
-        onPreviewSlip={onPreviewSlip}
-      />
+        <div className="lg:col-span-7">
+          <TransactionList
+            transactions={monthTransactions}
+            title={t.dashboard.recentTitle(months[selectedMonth])}
+            showFilters={false}
+            maxItems={6}
+            onViewAll={onViewAllTransactions}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onPreviewSlip={onPreviewSlip}
+          />
+        </div>
+      </div>
     </div>
   )
 }

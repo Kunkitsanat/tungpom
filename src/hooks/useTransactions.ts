@@ -5,6 +5,8 @@ import { createSeedTransactions } from '../data/seedData'
 const STORAGE_KEY = 'tungpom_transactions_v1'
 const INIT_KEY = 'tungpom_initialized_v1'
 
+export type StorageWarningCode = 'quotaTrimmed' | 'writeFailed'
+
 function loadInitialTransactions(): Transaction[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -29,7 +31,7 @@ function loadInitialTransactions(): Transaction[] {
 
 export function useTransactions() {
   const [transactions, setTransactions] = useState<Transaction[]>(loadInitialTransactions)
-  const [storageWarning, setStorageWarning] = useState<string | null>(null)
+  const [storageWarning, setStorageWarning] = useState<StorageWarningCode | null>(null)
 
   useEffect(() => {
     try {
@@ -37,16 +39,14 @@ export function useTransactions() {
       localStorage.setItem(INIT_KEY, '1')
       setStorageWarning(null)
     } catch {
-      // Fallback if localStorage quota exceeded due to slip images:
-      // keep metadata and drop older slip images
       try {
         const trimmed = transactions.map((tx, idx) =>
           idx > 10 ? { ...tx, slipImage: undefined } : tx,
         )
         localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed))
-        setStorageWarning('พื้นที่จัดเก็บใกล้เต็ม ระบบเก็บรูปสลิปเฉพาะรายการล่าสุดไว้ให้แล้ว')
+        setStorageWarning('quotaTrimmed')
       } catch {
-        setStorageWarning('ไม่สามารถบันทึกข้อมูลลง LocalStorage ได้ในขณะนี้')
+        setStorageWarning('writeFailed')
       }
     }
   }, [transactions])

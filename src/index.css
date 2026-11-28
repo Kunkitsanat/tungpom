@@ -3,16 +3,35 @@
 @theme {
   --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: "Prompt", "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-paper: #F6F7F2;
+  --color-paper-recessed: #EFF2E9;
+  --color-surface: #FFFFFF;
+  --color-line: #E2E6DC;
+  --color-matcha: #397D54;
+  --color-matcha-dark: #2E6644;
+  --color-sage: #DCE6D5;
+  --color-ink: #1C241E;
+  --color-ink-muted: #637066;
+  --color-expense: #A8423B;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: #F6F7F2;
+    color: #1C241E;
     -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
+  }
+
+  /* Enforce uniform thin stroke across all Lucide React icons */
+  svg.lucide {
+    stroke-width: 1.5;
   }
 }
 
@@ -20,7 +39,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle scrollbars */
+.font-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle paper-toned scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -29,18 +53,18 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #b7e4cf;
+  background: #D0D7C9;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #86d3b2;
+  background: #B4BFA9;
 }
 
-/* Slip scanning animation */
+/* Slip scanning animation (flat hairline beam, no glow shadow) */
 @keyframes scan-beam {
   0% {
     top: 4%;
-    opacity: 0.9;
+    opacity: 0.85;
   }
   50% {
     top: 88%;
@@ -48,7 +72,7 @@
   }
   100% {
     top: 4%;
-    opacity: 0.9;
+    opacity: 0.85;
   }
 }
 
@@ -59,7 +83,7 @@
 @keyframes modal-up {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.98);
+    transform: translateY(14px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -68,7 +92,7 @@
 }
 
 .animate-modal-up {
-  animation: modal-up 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: modal-up 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Safe area bottom padding for mobile browsers */

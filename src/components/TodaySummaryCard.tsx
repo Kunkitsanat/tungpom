@@ -3,14 +3,13 @@ import {
   Sun,
   CalendarDays,
   Plus,
-  TrendingUp,
-  TrendingDown,
   ArrowDownLeft,
   ArrowUpRight,
 } from 'lucide-react'
 import type { Transaction } from '../types/finance'
+import { useLanguage } from '../i18n/LanguageContext'
 import {
-  formatFullDateTH,
+  formatFullDate,
   formatSignedTHB,
   formatTHB,
   getTodayISO,
@@ -27,6 +26,7 @@ export function TodaySummaryCard({
   onOpenCalendar,
   onAddToday,
 }: TodaySummaryCardProps) {
+  const { lang, t } = useLanguage()
   const todayIso = getTodayISO()
 
   const { income, expense, net, count } = useMemo(() => {
@@ -50,105 +50,88 @@ export function TodaySummaryCard({
   const isPositive = net >= 0
 
   return (
-    <div className="bg-white rounded-3xl border border-emerald-200/80 shadow-xs p-4 sm:p-5 relative overflow-hidden">
-      {/* Soft decorative mint glow */}
-      <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-emerald-100/60 blur-2xl pointer-events-none" />
-
-      <div className="relative z-10 space-y-4">
-        {/* Header row */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+    <div className="bg-white rounded-2xl border border-[#E2E6DC] p-5 sm:p-6 flex flex-col justify-between h-full">
+      {/* Header */}
+      <div className="space-y-4">
+        <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-700 flex items-center justify-center shrink-0">
-              <Sun className="w-5 h-5" />
+            <span className="w-9 h-9 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC] text-[#397D54] flex items-center justify-center shrink-0">
+              <Sun className="w-4 h-4" strokeWidth={1.5} />
             </span>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-semibold text-[#112A22]">
-                  สรุปวันนี้
-                </h3>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                  {count} รายการ
-                </span>
-              </div>
-              <p className="text-xs text-[#5A756A]">{formatFullDateTH(todayIso)}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D8A80]">
+                {t.todayCard.eyebrow}
+              </p>
+              <h3 className="text-sm font-semibold text-[#1C241E] leading-snug">
+                {t.todayCard.title}
+              </h3>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onOpenCalendar(todayIso)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEF7F2] hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <CalendarDays className="w-3.5 h-3.5" />
-              ปฏิทินรายวัน
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddToday(todayIso)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              จดวันนี้
-            </button>
-          </div>
+          <span className="text-[11px] font-medium font-num px-2.5 py-1 rounded-lg bg-[#EFF2E9] text-[#397D54] border border-[#E2E6DC] shrink-0">
+            {t.common.itemsCount(count)}
+          </span>
         </div>
 
-        {/* 3 Daily Metrics */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          {/* Today Income */}
-          <div className="rounded-2xl bg-[#F4FBF7] border border-emerald-100 px-3 py-2.5 sm:px-4 sm:py-3">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#547266]">
-              <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="truncate">รายรับวันนี้</span>
-            </div>
-            <p className="text-sm sm:text-lg font-bold tabular-nums text-emerald-700 mt-1 truncate">
+        <p className="text-xs text-[#637066]">{formatFullDate(todayIso, lang)}</p>
+
+        {/* Receipt-Style Tally Breakdown */}
+        <div className="border-t border-dashed border-[#D6DDD0] pt-3.5 space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[#637066]">
+              <ArrowDownLeft className="w-3.5 h-3.5 text-[#397D54]" strokeWidth={1.5} />
+              {t.todayCard.incomeToday}
+            </span>
+            <span className="font-num font-semibold text-[#397D54]">
               +{formatTHB(income)}
-            </p>
+            </span>
           </div>
 
-          {/* Today Expense */}
-          <div className="rounded-2xl bg-[#FFF6F7] border border-rose-100 px-3 py-2.5 sm:px-4 sm:py-3">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#7A5259]">
-              <ArrowUpRight className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              <span className="truncate">รายจ่ายวันนี้</span>
-            </div>
-            <p className="text-sm sm:text-lg font-bold tabular-nums text-rose-600 mt-1 truncate">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[#637066]">
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#A8423B]" strokeWidth={1.5} />
+              {t.todayCard.expenseToday}
+            </span>
+            <span className="font-num font-semibold text-[#A8423B]">
               -{formatTHB(expense)}
-            </p>
+            </span>
           </div>
 
-          {/* Today Net */}
-          <div
-            className={`rounded-2xl border px-3 py-2.5 sm:px-4 sm:py-3 ${
-              count === 0
-                ? 'bg-slate-50/80 border-slate-200/70'
-                : isPositive
-                  ? 'bg-emerald-50 border-emerald-200'
-                  : 'bg-rose-50 border-rose-200'
-            }`}
-          >
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#476458]">
-              {isPositive ? (
-                <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              ) : (
-                <TrendingDown className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              )}
-              <span className="truncate">คงเหลือวันนี้</span>
-            </div>
-            <p
-              className={`text-sm sm:text-lg font-bold tabular-nums mt-1 truncate ${
+          <div className="border-t border-dashed border-[#D6DDD0] pt-3 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#637066]">{t.todayCard.netToday}</span>
+            <span
+              className={`text-xl font-bold font-num tracking-tight ${
                 count === 0
-                  ? 'text-slate-500'
+                  ? 'text-[#7D8A80]'
                   : isPositive
-                    ? 'text-emerald-700'
-                    : 'text-rose-600'
+                    ? 'text-[#397D54]'
+                    : 'text-[#A8423B]'
               }`}
             >
               {formatSignedTHB(net)}
-            </p>
+            </span>
           </div>
         </div>
+      </div>
+
+      {/* Footer Actions */}
+      <div className="grid grid-cols-2 gap-2 pt-5 mt-5 border-t border-[#ECEFE7]">
+        <button
+          type="button"
+          onClick={() => onOpenCalendar(todayIso)}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F6F7F2] hover:bg-[#DCE6D5] border border-[#DCE1D6] text-[#1C241E] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
+        >
+          <CalendarDays className="w-3.5 h-3.5 text-[#397D54]" strokeWidth={1.5} />
+          {t.todayCard.calendarBtn}
+        </button>
+        <button
+          type="button"
+          onClick={() => onAddToday(todayIso)}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#397D54] hover:bg-[#2E6644] border border-[#2E6644] text-[#F6F7F2] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+          {t.todayCard.logTodayBtn}
+        </button>
       </div>
     </div>
   )

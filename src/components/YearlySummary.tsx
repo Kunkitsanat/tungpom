@@ -16,16 +16,17 @@ import {
   ArrowUpRight,
   TrendingUp,
   TrendingDown,
-  ChevronRightCircle,
+  ChevronRight as ChevronRightSmall,
 } from 'lucide-react'
 import type { Transaction } from '../types/finance'
+import { useLanguage } from '../i18n/LanguageContext'
 import {
-  THAI_MONTHS,
-  THAI_SHORT_MONTHS,
   formatCompactTHB,
+  formatDisplayYear,
   formatSignedTHB,
   formatTHB,
-  toBuddhistYear,
+  getMonths,
+  getShortMonths,
 } from '../utils/format'
 
 interface YearlySummaryProps {
@@ -51,11 +52,16 @@ export function YearlySummary({
   onChangeYear,
   onSelectMonth,
 }: YearlySummaryProps) {
+  const { lang, t } = useLanguage()
+  const months = getMonths(lang)
+  const shortMonths = getShortMonths(lang)
+  const displayYear = formatDisplayYear(selectedYear, lang)
+
   const { monthlyData, totalIncome, totalExpense, netSavings, activeMonths } = useMemo(() => {
-    const rows: MonthRow[] = THAI_SHORT_MONTHS.map((shortName, idx) => ({
+    const rows: MonthRow[] = shortMonths.map((shortName, idx) => ({
       monthIndex: idx,
       shortName,
-      fullName: THAI_MONTHS[idx],
+      fullName: months[idx],
       income: 0,
       expense: 0,
       net: 0,
@@ -91,132 +97,146 @@ export function YearlySummary({
       netSavings: inc - exp,
       activeMonths: nonEmpty,
     }
-  }, [transactions, selectedYear])
+  }, [transactions, selectedYear, months, shortMonths])
 
   const isPositive = netSavings >= 0
-  const savingsRate = totalIncome > 0 ? (netSavings / totalIncome) * 100 : 0
   const avgMonthlyNet = activeMonths > 0 ? netSavings / activeMonths : 0
 
   return (
-    <div className="space-y-5">
-      {/* Year Selector Bar */}
-      <div className="flex items-center justify-between bg-white rounded-2xl border border-emerald-100/90 px-4 py-3 shadow-2xs">
+    <div className="space-y-8">
+      {/* Editorial Year Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#E2E6DC]">
         <div>
-          <h2 className="text-base sm:text-lg font-semibold text-[#112A22]">
-            สรุปภาพรวมรายปี พ.ศ. {toBuddhistYear(selectedYear)}
-          </h2>
-          <p className="text-xs text-[#5A756A]">
-            เปรียบเทียบรายรับ-รายจ่าย และเงินออมสุทธิทั้ง 12 เดือน
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7D8A80]">
+            {t.yearly.eyebrow}
           </p>
+          <h2 className="text-xl sm:text-2xl font-semibold text-[#1C241E] mt-1">
+            {t.yearly.titlePrefix}{' '}
+            <span className="font-num text-[#397D54]">{displayYear}</span>
+          </h2>
+          <p className="text-xs text-[#637066] mt-0.5">{t.yearly.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#EEF7F2] p-1 rounded-xl border border-emerald-100">
+        <div className="flex items-center gap-1 bg-[#EFF2E9] p-1 rounded-xl border border-[#E2E6DC]">
           <button
             type="button"
             onClick={() => onChangeYear(selectedYear - 1)}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#456357] hover:bg-white hover:text-emerald-800 transition-colors cursor-pointer"
-            aria-label="ปีก่อนหน้า"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#4C5950] hover:bg-white hover:text-[#1C241E] active:scale-95 transition-all duration-150 cursor-pointer"
+            aria-label={t.yearly.prevYear}
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
           </button>
-          <span className="px-2.5 text-sm font-bold tabular-nums text-emerald-900">
-            {toBuddhistYear(selectedYear)}
+          <span className="px-3 text-sm font-semibold font-num text-[#1C241E]">
+            {displayYear}
           </span>
           <button
             type="button"
             onClick={() => onChangeYear(selectedYear + 1)}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#456357] hover:bg-white hover:text-emerald-800 transition-colors cursor-pointer"
-            aria-label="ปีถัดไป"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#4C5950] hover:bg-white hover:text-[#1C241E] active:scale-95 transition-all duration-150 cursor-pointer"
+            aria-label={t.yearly.nextYear}
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      {/* Annual KPI Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Annual Income */}
-        <div className="bg-white rounded-3xl border border-emerald-100/90 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#547266]">รายรับรวมทั้งปี</span>
-            <span className="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-              <ArrowDownLeft className="w-4 h-4" />
-            </span>
-          </div>
-          <p className="text-2xl font-bold tabular-nums text-emerald-700 mt-3">
-            {formatTHB(totalIncome)}
-          </p>
-          <p className="text-xs text-[#6A867A] mt-1 tabular-nums">
-            เฉลี่ย {formatTHB(activeMonths > 0 ? totalIncome / activeMonths : 0)} / เดือน
-          </p>
-        </div>
-
-        {/* Annual Expense */}
-        <div className="bg-white rounded-3xl border border-emerald-100/90 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#547266]">รายจ่ายรวมทั้งปี</span>
-            <span className="w-9 h-9 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
-              <ArrowUpRight className="w-4 h-4" />
-            </span>
-          </div>
-          <p className="text-2xl font-bold tabular-nums text-rose-600 mt-3">
-            {formatTHB(totalExpense)}
-          </p>
-          <p className="text-xs text-[#6A867A] mt-1 tabular-nums">
-            เฉลี่ย {formatTHB(activeMonths > 0 ? totalExpense / activeMonths : 0)} / เดือน
-          </p>
-        </div>
-
-        {/* Annual Net Savings */}
+      {/* Asymmetric Bento Annual KPI Row (5 : 7 split) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div
-          className={`rounded-3xl border p-5 shadow-sm ${
+          className={`lg:col-span-5 rounded-2xl border p-6 flex flex-col justify-between ${
             isPositive
-              ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white border-emerald-400/50 shadow-emerald-600/15'
-              : 'bg-gradient-to-br from-rose-500 to-rose-600 text-white border-rose-400/50 shadow-rose-600/15'
+              ? 'bg-[#397D54] text-[#F6F7F2] border-[#2E6644]'
+              : 'bg-[#8E3631] text-[#F6F7F2] border-[#752B27]'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-white/90">เงินออมสุทธิทั้งปี</span>
-            <span className="w-9 h-9 rounded-2xl bg-white/20 text-white flex items-center justify-center">
-              <PiggyBank className="w-4 h-4" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[#DCE6D5]/90">
+              {t.yearly.annualNet}
+            </span>
+            <span className="w-8 h-8 rounded-lg bg-[#F6F7F2]/12 border border-[#F6F7F2]/20 text-[#F6F7F2] flex items-center justify-center">
+              <PiggyBank className="w-4 h-4" strokeWidth={1.5} />
             </span>
           </div>
-          <p className="text-2xl font-bold tabular-nums mt-3">
+
+          <p className="text-3xl sm:text-4xl font-semibold font-num tracking-tight my-4">
             {formatSignedTHB(netSavings)}
           </p>
-          <div className="flex items-center justify-between text-xs text-white/90 mt-1">
-            <span className="inline-flex items-center gap-1">
+
+          <div className="flex items-center justify-between text-xs text-[#DCE6D5]/90 pt-3.5 border-t border-dashed border-[#F6F7F2]/25">
+            <span className="inline-flex items-center gap-1.5 font-num">
               {isPositive ? (
-                <TrendingUp className="w-3.5 h-3.5" />
+                <TrendingUp className="w-3.5 h-3.5" strokeWidth={1.5} />
               ) : (
-                <TrendingDown className="w-3.5 h-3.5" />
+                <TrendingDown className="w-3.5 h-3.5" strokeWidth={1.5} />
               )}
-              {totalIncome > 0 ? `อัตราออม ${savingsRate.toFixed(1)}%` : 'ยังไม่มีรายรับ'}
+              {activeMonths > 0 ? t.yearly.recordedMonths(activeMonths) : t.yearly.noItems}
             </span>
-            <span className="tabular-nums">เฉลี่ย {formatSignedTHB(avgMonthlyNet)}/ด.</span>
+            <span className="font-num">
+              {t.yearly.avgPerMonthShort(formatSignedTHB(avgMonthlyNet))}
+            </span>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="bg-white rounded-2xl border border-[#E2E6DC] p-6 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#637066]">
+                {t.yearly.annualIncome}
+              </span>
+              <span className="w-8 h-8 rounded-lg bg-[#EAF0E6] border border-[#D4E0CE] text-[#397D54] flex items-center justify-center">
+                <ArrowDownLeft className="w-4 h-4" strokeWidth={1.5} />
+              </span>
+            </div>
+            <div className="mt-5">
+              <p className="text-2xl sm:text-3xl font-semibold font-num text-[#397D54] tracking-tight">
+                {formatTHB(totalIncome)}
+              </p>
+              <p className="text-xs text-[#7D8A80] mt-2 font-num pt-3 border-t border-dashed border-[#E2E6DC]">
+                {t.yearly.avgPerMonth(formatTHB(activeMonths > 0 ? totalIncome / activeMonths : 0))}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-[#EFF2E9] rounded-2xl border border-[#DCE1D6] p-6 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[#637066]">
+                {t.yearly.annualExpense}
+              </span>
+              <span className="w-8 h-8 rounded-lg bg-[#F9ECEA] border border-[#E7CFCB] text-[#A8423B] flex items-center justify-center">
+                <ArrowUpRight className="w-4 h-4" strokeWidth={1.5} />
+              </span>
+            </div>
+            <div className="mt-5">
+              <p className="text-2xl sm:text-3xl font-semibold font-num text-[#A8423B] tracking-tight">
+                {formatTHB(totalExpense)}
+              </p>
+              <p className="text-xs text-[#7D8A80] mt-2 font-num pt-3 border-t border-dashed border-[#D6DDD0]">
+                {t.yearly.avgPerMonth(formatTHB(activeMonths > 0 ? totalExpense / activeMonths : 0))}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
       {/* 12-Month Grouped Bar Chart */}
-      <div className="bg-white rounded-3xl border border-emerald-100/90 shadow-xs p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+      <div className="bg-white rounded-2xl border border-[#E2E6DC] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
           <div>
-            <h3 className="text-base font-semibold text-[#112A22]">
-              กราฟเปรียบเทียบรายรับ - รายจ่าย 12 เดือน
-            </h3>
-            <p className="text-xs text-[#5A756A]">
-              แตะแท่งกราฟหรือตารางด้านล่างเพื่อดูรายละเอียดรายเดือน
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D8A80]">
+              {t.yearly.chartEyebrow}
             </p>
+            <h3 className="text-base font-semibold text-[#1C241E] mt-0.5">
+              {t.yearly.chartTitle}
+            </h3>
           </div>
-          <div className="flex items-center gap-4 text-xs font-medium text-[#476458]">
+          <div className="flex items-center gap-4 text-xs font-medium text-[#637066]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-xs bg-emerald-500" />
-              รายรับ
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#397D54]" />
+              {t.common.income}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-xs bg-rose-400" />
-              รายจ่าย
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#C4635C]" />
+              {t.common.expense}
             </span>
           </div>
         </div>
@@ -228,46 +248,46 @@ export function YearlySummary({
               margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
               barGap={4}
             >
-              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E4F2EB" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E6DC" />
               <XAxis
                 dataKey="shortName"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#547266', fontSize: 12 }}
+                tick={{ fill: '#637066', fontSize: 12 }}
               />
               <YAxis
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v) => formatCompactTHB(Number(v))}
-                tick={{ fill: '#6A867A', fontSize: 11 }}
+                tick={{ fill: '#7D8A80', fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' }}
               />
               <Tooltip
-                cursor={{ fill: '#ECFDF5', radius: 8 }}
+                cursor={{ fill: '#EFF2E9', radius: 6 }}
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null
                   const row = payload[0].payload as MonthRow
                   return (
-                    <div className="bg-white rounded-2xl border border-emerald-200 shadow-lg p-3 text-xs space-y-1.5 min-w-[175px]">
-                      <p className="font-semibold text-[#112A22] border-b border-emerald-100 pb-1">
-                        {row.fullName} {toBuddhistYear(selectedYear)}
+                    <div className="bg-white rounded-xl border border-[#D4DCCE] p-3 text-xs space-y-1.5 min-w-[185px]">
+                      <p className="font-semibold text-[#1C241E] border-b border-dashed border-[#DCE1D6] pb-1.5">
+                        {row.fullName} {displayYear}
                       </p>
                       <div className="flex justify-between gap-4">
-                        <span className="text-[#5A756A]">รายรับ</span>
-                        <span className="font-bold tabular-nums text-emerald-600">
+                        <span className="text-[#637066]">{t.common.income}</span>
+                        <span className="font-semibold font-num text-[#397D54]">
                           {formatTHB(row.income)}
                         </span>
                       </div>
                       <div className="flex justify-between gap-4">
-                        <span className="text-[#5A756A]">รายจ่าย</span>
-                        <span className="font-bold tabular-nums text-rose-500">
+                        <span className="text-[#637066]">{t.common.expense}</span>
+                        <span className="font-semibold font-num text-[#A8423B]">
                           {formatTHB(row.expense)}
                         </span>
                       </div>
-                      <div className="flex justify-between gap-4 pt-1 border-t border-emerald-100">
-                        <span className="font-medium text-[#112A22]">สุทธิ</span>
+                      <div className="flex justify-between gap-4 pt-1.5 border-t border-dashed border-[#DCE1D6]">
+                        <span className="font-medium text-[#1C241E]">{t.common.net}</span>
                         <span
-                          className={`font-bold tabular-nums ${
-                            row.net >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                          className={`font-semibold font-num ${
+                            row.net >= 0 ? 'text-[#397D54]' : 'text-[#A8423B]'
                           }`}
                         >
                           {formatSignedTHB(row.net)}
@@ -279,42 +299,45 @@ export function YearlySummary({
               />
               <Bar
                 dataKey="income"
-                name="รายรับ"
-                fill="#10B981"
-                radius={[6, 6, 0, 0]}
-                maxBarSize={20}
+                name={t.common.income}
+                fill="#397D54"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={18}
               />
               <Bar
                 dataKey="expense"
-                name="รายจ่าย"
-                fill="#FB7185"
-                radius={[6, 6, 0, 0]}
-                maxBarSize={20}
+                name={t.common.expense}
+                fill="#C4635C"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={18}
               />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* 12-Month Breakdown Table */}
-      <div className="bg-white rounded-3xl border border-emerald-100/90 shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-emerald-100">
-          <h3 className="text-base font-semibold text-[#112A22]">รายละเอียดแยกตามเดือน</h3>
-          <p className="text-xs text-[#5A756A]">คลิกแต่ละเดือนเพื่อเปิดดูหน้าสรุปรายเดือน</p>
+      {/* 12-Month Breakdown Ledger Table */}
+      <div className="bg-white rounded-2xl border border-[#E2E6DC] overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#E2E6DC]">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D8A80]">
+            {t.yearly.tableEyebrow}
+          </p>
+          <h3 className="text-base font-semibold text-[#1C241E] mt-0.5">{t.yearly.tableTitle}</h3>
+          <p className="text-xs text-[#637066] mt-0.5">{t.yearly.tableSubtitle}</p>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F4FBF7] text-[11px] font-semibold text-[#547266] border-b border-emerald-100">
-                <th className="py-3 px-4">เดือน</th>
-                <th className="py-3 px-3 text-right">รายรับ</th>
-                <th className="py-3 px-3 text-right">รายจ่าย</th>
-                <th className="py-3 px-4 text-right">คงเหลือสุทธิ</th>
+              <tr className="bg-[#EFF2E9] text-[11px] font-medium text-[#637066] border-b border-[#E2E6DC]">
+                <th className="py-3 px-5">{t.yearly.colMonth}</th>
+                <th className="py-3 px-3 text-right">{t.yearly.colIncome}</th>
+                <th className="py-3 px-3 text-right">{t.yearly.colExpense}</th>
+                <th className="py-3 px-4 text-right">{t.yearly.colNet}</th>
                 <th className="py-3 pr-4 w-8" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-emerald-50 text-sm">
+            <tbody className="divide-y divide-dashed divide-[#E2E6DC] text-sm">
               {monthlyData.map((row) => {
                 const hasData = row.count > 0
                 return (
@@ -322,40 +345,40 @@ export function YearlySummary({
                     key={row.monthIndex}
                     onClick={() => onSelectMonth(selectedYear, row.monthIndex)}
                     className={`transition-colors cursor-pointer ${
-                      hasData ? 'hover:bg-[#F2FAF6]' : 'opacity-60 hover:opacity-100 hover:bg-[#F8FCFA]'
+                      hasData ? 'hover:bg-[#F6F7F2]' : 'opacity-55 hover:opacity-100 hover:bg-[#F6F7F2]'
                     }`}
                   >
-                    <td className="py-3 px-4">
-                      <span className="font-semibold text-[#112A22]">{row.fullName}</span>
+                    <td className="py-3.5 px-5">
+                      <span className="font-medium text-[#1C241E]">{row.fullName}</span>
                       {hasData && (
-                        <span className="ml-2 text-[11px] text-[#6A867A] hidden sm:inline">
-                          ({row.count} รายการ)
+                        <span className="ml-2 text-[11px] text-[#7D8A80] font-num hidden sm:inline">
+                          ({row.count})
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-emerald-700 font-medium">
-                      {row.income > 0 ? formatTHB(row.income) : '-'}
+                    <td className="py-3.5 px-3 text-right font-num text-[#397D54] font-medium">
+                      {row.income > 0 ? formatTHB(row.income) : '—'}
                     </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-rose-500 font-medium">
-                      {row.expense > 0 ? formatTHB(row.expense) : '-'}
+                    <td className="py-3.5 px-3 text-right font-num text-[#A8423B] font-medium">
+                      {row.expense > 0 ? formatTHB(row.expense) : '—'}
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right">
                       {hasData ? (
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold font-num border ${
                             row.net >= 0
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-rose-50 text-rose-600'
+                              ? 'bg-[#DCE6D5]/70 text-[#2E6644] border-[#C6D5BC]'
+                              : 'bg-[#F9ECEA] text-[#923832] border-[#E7CFCB]'
                           }`}
                         >
                           {formatSignedTHB(row.net)}
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">-</span>
+                        <span className="text-xs text-[#8A968D] font-num">—</span>
                       )}
                     </td>
-                    <td className="py-3 pr-4 text-right text-emerald-500">
-                      <ChevronRightCircle className="w-4 h-4 inline-block opacity-60" />
+                    <td className="py-3.5 pr-4 text-right text-[#7D8A80]">
+                      <ChevronRightSmall className="w-4 h-4 inline-block" strokeWidth={1.5} />
                     </td>
                   </tr>
                 )

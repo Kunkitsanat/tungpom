@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { CheckCircle2, Plus, ScanLine, CalendarDays, ListOrdered } from 'lucide-react'
 import type { ActiveTab, Transaction } from './types/finance'
 import { useTransactions } from './hooks/useTransactions'
+import { useLanguage } from './i18n/LanguageContext'
 import { Layout } from './components/Layout'
 import { MonthlyDashboard } from './components/MonthlyDashboard'
 import { TransactionList } from './components/TransactionList'
@@ -10,9 +11,10 @@ import { YearlySummary } from './components/YearlySummary'
 import { TransactionModal } from './components/TransactionModal'
 import { SlipPreviewModal } from './components/SlipPreviewModal'
 import { DataManagementModal } from './components/DataManagementModal'
-import { THAI_MONTHS, getTodayISO, toBuddhistYear } from './utils/format'
+import { formatMonthYear, getTodayISO } from './utils/format'
 
 export function App() {
+  const { lang, t } = useLanguage()
   const now = new Date()
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard')
   const [selectedYear, setSelectedYear] = useState(now.getFullYear())
@@ -74,10 +76,9 @@ export function App() {
   ) => {
     if (editingId) {
       updateTransaction(editingId, data)
-      showToast('อัปเดตรายการเรียบร้อยแล้ว')
+      showToast(t.toasts.updated)
     } else {
       addTransaction(data)
-      // Automatically switch selected month/year to the saved transaction's month
       const [yStr, mStr] = data.date.split('-')
       const y = Number(yStr)
       const m = Number(mStr) - 1
@@ -86,14 +87,13 @@ export function App() {
         setSelectedMonth(m)
       }
       setSelectedDailyDate(data.date)
-      showToast('บันทึกรายการใหม่เรียบร้อยแล้ว')
+      showToast(t.toasts.created)
     }
   }
 
   const handleSaveBatch = (items: Omit<Transaction, 'id' | 'createdAt'>[]) => {
     if (items.length === 0) return
     addTransactionsBatch(items)
-    // Focus the most recent date in the saved batch
     const latestDate = items
       .map((i) => i.date)
       .sort((a, b) => b.localeCompare(a))[0]
@@ -107,12 +107,12 @@ export function App() {
       }
       setSelectedDailyDate(latestDate)
     }
-    showToast(`บันทึกสลิปทั้งหมด ${items.length} รายการเรียบร้อยแล้ว`)
+    showToast(t.toasts.batchSaved(items.length))
   }
 
   const handleDeleteTransaction = (id: string) => {
     deleteTransaction(id)
-    showToast('ลบรายการเรียบร้อยแล้ว')
+    showToast(t.toasts.deleted)
   }
 
   const monthFilterKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`
@@ -122,6 +122,8 @@ export function App() {
     if (showAllMonthsInList) return transactions
     return transactions.filter((t) => t.date.startsWith(monthFilterKey))
   }, [transactions, showAllMonthsInList, monthFilterKey])
+
+  const selectedMonthYearLabel = formatMonthYear(selectedYear, selectedMonth, lang)
 
   return (
     <Layout
@@ -154,61 +156,61 @@ export function App() {
       )}
 
       {activeTab === 'transactions' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-emerald-100/90 px-4 py-3 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-[#E2E6DC] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               {/* Switch between Daily List & Calendar View */}
-              <div className="inline-flex p-1 rounded-xl bg-[#EEF7F2] border border-emerald-100">
+              <div className="inline-flex p-1 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC]">
                 <button
                   type="button"
                   onClick={() => setHistoryViewMode('list')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
                     historyViewMode === 'list'
-                      ? 'bg-white text-emerald-800 shadow-xs'
-                      : 'text-[#5A756A] hover:text-[#112A22]'
+                      ? 'bg-white text-[#1C241E] border-[#D5DDD0]'
+                      : 'border-transparent text-[#637066] hover:text-[#1C241E]'
                   }`}
                 >
-                  <ListOrdered className="w-3.5 h-3.5" />
-                  ประวัติรายวัน
+                  <ListOrdered className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  {t.transactionsToolbar.dailyList}
                 </button>
                 <button
                   type="button"
                   onClick={() => setHistoryViewMode('calendar')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
                     historyViewMode === 'calendar'
-                      ? 'bg-white text-emerald-800 shadow-xs'
-                      : 'text-[#5A756A] hover:text-[#112A22]'
+                      ? 'bg-white text-[#1C241E] border-[#D5DDD0]'
+                      : 'border-transparent text-[#637066] hover:text-[#1C241E]'
                   }`}
                 >
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  ปฏิทินรายวัน
+                  <CalendarDays className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  {t.transactionsToolbar.dailyCalendar}
                 </button>
               </div>
 
               {/* Scope filter for list mode */}
               {historyViewMode === 'list' && (
-                <div className="inline-flex p-1 rounded-xl bg-[#F5FBF8] border border-emerald-100">
+                <div className="inline-flex p-1 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC]">
                   <button
                     type="button"
                     onClick={() => setShowAllMonthsInList(true)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
                       showAllMonthsInList
-                        ? 'bg-white text-emerald-800 shadow-xs'
-                        : 'text-[#5A756A] hover:text-[#112A22]'
+                        ? 'bg-white text-[#1C241E] border-[#D5DDD0]'
+                        : 'border-transparent text-[#637066] hover:text-[#1C241E]'
                     }`}
                   >
-                    ทุกเดือน
+                    {t.common.allMonths}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowAllMonthsInList(false)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
                       !showAllMonthsInList
-                        ? 'bg-white text-emerald-800 shadow-xs'
-                        : 'text-[#5A756A] hover:text-[#112A22]'
+                        ? 'bg-white text-[#1C241E] border-[#D5DDD0]'
+                        : 'border-transparent text-[#637066] hover:text-[#1C241E]'
                     }`}
                   >
-                    {THAI_MONTHS[selectedMonth]} {toBuddhistYear(selectedYear)}
+                    {selectedMonthYearLabel}
                   </button>
                 </div>
               )}
@@ -223,10 +225,10 @@ export function App() {
                     historyViewMode === 'calendar' ? selectedDailyDate : undefined,
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#D5DDD0] bg-[#F6F7F2] hover:bg-[#DCE6D5] text-[#397D54] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
               >
-                <ScanLine className="w-3.5 h-3.5" />
-                สแกนสลิป
+                <ScanLine className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {t.transactionsToolbar.scanSlip}
               </button>
               <button
                 type="button"
@@ -236,10 +238,10 @@ export function App() {
                     historyViewMode === 'calendar' ? selectedDailyDate : undefined,
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#397D54] hover:bg-[#2E6644] text-[#F6F7F2] border border-[#2E6644] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                เพิ่มรายการ
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                {t.transactionsToolbar.addItem}
               </button>
             </div>
           </div>
@@ -259,8 +261,8 @@ export function App() {
               transactions={listTransactions}
               title={
                 showAllMonthsInList
-                  ? 'ประวัติรายรับ-รายจ่าย (สรุปแยกตามวัน)'
-                  : `รายการเดือน${THAI_MONTHS[selectedMonth]} ${toBuddhistYear(selectedYear)}`
+                  ? t.transactionsToolbar.allHistoryTitle
+                  : t.transactionsToolbar.monthHistoryTitle(selectedMonthYearLabel)
               }
               showFilters
               onEdit={handleOpenEdit}
@@ -314,11 +316,11 @@ export function App() {
         onImport={importTransactions}
       />
 
-      {/* Floating Toast Notification */}
+      {/* Floating Toast Notification — Flat Ink Pill */}
       {toastMessage && (
         <div className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-50 animate-modal-up">
-          <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-[#0F2C22] text-emerald-50 text-xs font-semibold shadow-xl border border-emerald-700/50">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-[#1C241E] text-[#F6F7F2] text-xs font-medium border border-[#344238]">
+            <CheckCircle2 className="w-4 h-4 text-[#DCE6D5] shrink-0" strokeWidth={1.5} />
             {toastMessage}
           </div>
         </div>

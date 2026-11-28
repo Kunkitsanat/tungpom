@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { CategoryId, Transaction, TransactionType } from '../types/finance'
 import { getCategoriesByType } from '../constants/categories'
+import { useLanguage } from '../i18n/LanguageContext'
 import { formatTHB, getTodayISO } from '../utils/format'
 import {
   createQuickSlipThumbnail,
@@ -43,7 +44,6 @@ interface BatchSlipItem {
   rawText?: string
   dateDetected: boolean
   suggestedCategory: boolean
-  // Editable transaction fields
   type: TransactionType
   amountStr: string
   categoryId: CategoryId
@@ -70,6 +70,7 @@ export function BatchSlipUploader({
   onCancel,
   onItemsCountChange,
 }: BatchSlipUploaderProps) {
+  const { lang, t, getCategoryLabel } = useLanguage()
   const fallbackDate = defaultDate || getTodayISO()
   const [items, setItems] = useState<BatchSlipItem[]>([])
   const [isDragging, setIsDragging] = useState(false)
@@ -77,7 +78,6 @@ export function BatchSlipUploader({
   const [zoomedItem, setZoomedItem] = useState<BatchSlipItem | null>(null)
   const [expandedRawId, setExpandedRawId] = useState<string | null>(null)
 
-  // Live sequential queue state
   const [isProcessing, setIsProcessing] = useState(false)
   const [progressInfo, setProgressInfo] = useState<{
     current: number
@@ -128,21 +128,25 @@ export function BatchSlipUploader({
         setProgressInfo({
           current: currentNumber,
           total: totalNumber,
-          stage: 'กำลังเตรียมรูปภาพสลิป...',
+          stage: t.ocrStages.preparing,
           itemPct: 8,
         })
 
         try {
           const result = next.file
-            ? await scanSlipFile(next.file, (stage, pct) => {
-                if (unmountedRef.current || removedIdsRef.current.has(next.id)) return
-                setProgressInfo({
-                  current: currentNumber,
-                  total: Math.max(currentNumber, batchStatsRef.current.total),
-                  stage,
-                  itemPct: pct,
-                })
-              })
+            ? await scanSlipFile(
+                next.file,
+                (stage, pct) => {
+                  if (unmountedRef.current || removedIdsRef.current.has(next.id)) return
+                  setProgressInfo({
+                    current: currentNumber,
+                    total: Math.max(currentNumber, batchStatsRef.current.total),
+                    stage,
+                    itemPct: pct,
+                  })
+                },
+                lang,
+              )
             : await scanDemoSlip(next.demoPreset!)
 
           if (unmountedRef.current || removedIdsRef.current.has(next.id)) continue
@@ -151,17 +155,14 @@ export function BatchSlipUploader({
           setItems((prev) =>
             prev.map((item) => {
               if (item.id !== next.id) return item
-              // Preserve user's manual edits if they already typed an amount while waiting
               const userTypedAmount = item.amountStr.trim() !== ''
               const nextCategory = result.suggestedCategoryId ?? item.categoryId
               return {
                 ...item,
                 previewUrl: result.previewDataUrl || item.previewUrl,
                 status: hasAmount ? 'success' : 'missing_amount',
-                errorMessage: hasAmount
-                  ? undefined
-                  : 'อ่านจำนวนเงินจากรูปไม่ชัดเจน กรุณากรอกตัวเลขเอง',
-                bankName: result.bankName || 'สลิปธนาคาร',
+                errorMessage: hasAmount ? undefined : t.batch.missingAmountMsg,
+                bankName: result.bankName || t.batch.defaultBank,
                 reference: result.reference || undefined,
                 rawText: result.rawText,
                 dateDetected: Boolean(result.date),
@@ -181,10 +182,7 @@ export function BatchSlipUploader({
           if (unmountedRef.current || removedIdsRef.current.has(next.id)) continue
           updateItem(next.id, {
             status: 'error',
-            errorMessage:
-              err instanceof Error
-                ? err.message
-                : 'เกิดข้อผิดพลาดขณะอ่านสลิป กรุณากรอกยอดเงินเอง',
+            errorMessage: err instanceof Error ? err.message : t.batch.errorScanMsg,
           })
         }
 
@@ -207,11 +205,11 @@ export function BatchSlipUploader({
     const skipped = allFiles.length - imageFiles.length
 
     if (imageFiles.length === 0) {
-      setUploadNotice('กรุณาเลือกไฟล์รูปภาพ (JPG, PNG, WebP) อย่างน้อย 1 รูป')
+      setUploadNotice(t.batch.noticeNoImages)
       return
     }
     if (skipped > 0) {
-      setUploadNotice(`ข้ามไฟล์ที่ไม่ใช่รูปภาพ ${skipped} ไฟล์ และเพิ่มรูปสลิป ${imageFiles.length} รูปแล้ว`)
+      setUploadNotice(t.batch.noticeSkipped(skipped, imageFiles.length))
     } else {
       setUploadNotice(null)
     }
@@ -222,7 +220,7 @@ export function BatchSlipUploader({
       fileName: file.name,
       previewUrl: '',
       status: 'queued',
-      bankName: 'กำลังตรวจสอบ...',
+      bankName: t.batch.checkingBank,
       dateDetected: false,
       suggestedCategory: false,
       type: 'expense',
@@ -234,7 +232,6 @@ export function BatchSlipUploader({
 
     setItems((prev) => [...prev, ...newItems])
 
-    // Generate lightweight thumbnails immediately so cards show slip previews right away
     imageFiles.forEach((file, idx) => {
       const targetId = newItems[idx].id
       createQuickSlipThumbnail(file)
@@ -243,12 +240,9 @@ export function BatchSlipUploader({
             updateItem(targetId, { previewUrl: thumb })
           }
         })
-        .catch(() => {
-          // Ignore thumbnail fallback failure; scanSlipFile will retry or report error
-        })
+        .catch(() => {})
     })
 
-    // Add to sequential OCR queue
     if (!isRunningRef.current) {
       batchStatsRef.current = { processed: 0, total: imageFiles.length }
     } else {
@@ -267,7 +261,7 @@ export function BatchSlipUploader({
     const nowMs = Date.now()
     const newItems: BatchSlipItem[] = presets.map((preset, idx) => ({
       id: `demo-${nowMs}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-      fileName: preset.label,
+      fileName: t.demoSlips[preset.id] ?? preset.label,
       previewUrl: generateDemoSlipImage(preset),
       status: 'queued',
       bankName: preset.bankName,
@@ -309,7 +303,6 @@ export function BatchSlipUploader({
     updateItem(item.id, { type: nextType, categoryId: nextCatId })
   }
 
-  // Summary calculations
   const summary = useMemo(() => {
     let validCount = 0
     let missingAmountCount = 0
@@ -360,7 +353,10 @@ export function BatchSlipUploader({
         note: item.note.trim(),
         slipImage: item.previewUrl || undefined,
         slipMeta: {
-          bankName: item.bankName !== 'กำลังตรวจสอบ...' ? item.bankName : undefined,
+          bankName:
+            item.bankName !== t.batch.checkingBank && item.bankName !== 'กำลังตรวจสอบ...'
+              ? item.bankName
+              : undefined,
           reference: item.reference,
         },
       })
@@ -373,13 +369,12 @@ export function BatchSlipUploader({
   const overallPercent = useMemo(() => {
     if (!isProcessing || progressInfo.total === 0) return 0
     const completedFraction = (progressInfo.current - 1) / progressInfo.total
-    const activeFraction = (progressInfo.itemPct / 100) / progressInfo.total
+    const activeFraction = progressInfo.itemPct / 100 / progressInfo.total
     return Math.min(99, Math.max(5, Math.round((completedFraction + activeFraction) * 100)))
   }, [isProcessing, progressInfo])
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      {/* Hidden Multi-File Input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -394,7 +389,7 @@ export function BatchSlipUploader({
 
       {/* Scrollable Review Area */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
-        {/* Dropzone (full size when empty, compact bar when items exist) */}
+        {/* Dropzone */}
         <div
           onDragOver={(e) => {
             e.preventDefault()
@@ -407,44 +402,43 @@ export function BatchSlipUploader({
             enqueueFiles(e.dataTransfer.files)
           }}
           onClick={() => fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-2xl transition-all cursor-pointer ${
+          className={`border border-dashed rounded-xl transition-colors cursor-pointer ${
             items.length === 0 ? 'p-6 text-center' : 'px-4 py-3 flex items-center justify-between gap-3'
           } ${
             isDragging
-              ? 'border-emerald-500 bg-emerald-50'
-              : 'border-emerald-200 bg-[#F4FBF7] hover:border-emerald-400 hover:bg-emerald-50/70'
+              ? 'border-[#397D54] bg-[#DCE6D5]/50'
+              : 'border-[#C6D0BE] bg-[#F6F7F2] hover:border-[#397D54] hover:bg-[#EFF2E9]'
           }`}
         >
           {items.length === 0 ? (
             <>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-2.5">
-                <Upload className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC] text-[#397D54] flex items-center justify-center mx-auto mb-2.5">
+                <Upload className="w-5 h-5" strokeWidth={1.5} />
               </div>
-              <p className="text-sm font-semibold text-[#112A22]">
-                แตะเพื่อเลือกรูปสลิป (เลือกได้หลายรูปพร้อมกัน) หรือลากมาวางที่นี่
-              </p>
-              <p className="text-xs text-[#5A756A] mt-1">
-                ระบบจะต่อคิวอ่าน <span className="font-semibold text-emerald-700">ยอดเงิน</span> และ{' '}
-                <span className="font-semibold text-emerald-700">วันที่</span> ทีละรูปให้ตรวจสอบก่อนบันทึกทั้งหมด
+              <p className="text-sm font-medium text-[#1C241E]">{t.batch.dropEmptyTitle}</p>
+              <p className="text-xs text-[#637066] mt-1">
+                {t.batch.dropEmptyHint1}{' '}
+                <span className="font-medium text-[#397D54]">{t.modal.slipDropAmount}</span>{' '}
+                {t.modal.slipDropAnd}{' '}
+                <span className="font-medium text-[#397D54]">{t.modal.slipDropDate}</span>{' '}
+                {t.batch.dropEmptyHint2}
               </p>
             </>
           ) : (
             <>
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                  <Plus className="w-4 h-4" />
+                <span className="w-8 h-8 rounded-lg bg-[#DCE6D5] text-[#397D54] flex items-center justify-center shrink-0">
+                  <Plus className="w-4 h-4" strokeWidth={1.5} />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-semibold text-[#112A22] truncate">
-                    เพิ่มรูปสลิปเข้าชุดนี้ (เลือกหลายรูปหรือลากมาวางได้)
+                  <p className="text-xs sm:text-sm font-medium text-[#1C241E] truncate">
+                    {t.batch.dropAddTitle}
                   </p>
-                  <p className="text-[11px] text-[#5A756A]">
-                    รองรับ JPG, PNG, WebP • ระบบจะต่อคิวอ่านอัตโนมัติ
-                  </p>
+                  <p className="text-[11px] text-[#637066]">{t.batch.dropAddHint}</p>
                 </div>
               </div>
-              <span className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
-                เลือกเพิ่ม
+              <span className="px-3 py-1.5 rounded-lg bg-white border border-[#DCE1D6] text-[#397D54] text-xs font-medium shrink-0">
+                {t.batch.addMoreBtn}
               </span>
             </>
           )}
@@ -452,60 +446,60 @@ export function BatchSlipUploader({
 
         {/* Demo Batch Quick Test */}
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#547266]">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            ทดลองระบบ Batch Upload ด้วยสลิปตัวอย่าง:
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#637066]">
+            <Sparkles className="w-3.5 h-3.5 text-[#397D54]" strokeWidth={1.5} />
+            {t.batch.demoHeading}
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => enqueueDemoBatch(demoPresets)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[#DCE6D5] border border-[#C6D5BC] text-[#2E6644] hover:bg-[#CFE0C5] active:scale-95 transition-all duration-150 cursor-pointer"
             >
-              <Layers className="w-3.5 h-3.5" />
-              ทดสอบสลิปตัวอย่าง 3 ใบพร้อมกัน
+              <Layers className="w-3.5 h-3.5" strokeWidth={1.5} />
+              {t.batch.demoAll3Btn}
             </button>
             {demoPresets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 onClick={() => enqueueDemoBatch([preset])}
-                className="text-xs px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[#355347] hover:bg-emerald-50 transition-colors cursor-pointer"
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE1D6] text-[#4C5950] hover:bg-[#F6F7F2] active:scale-95 transition-all duration-150 cursor-pointer"
               >
-                + {preset.label}
+                + {t.demoSlips[preset.id] ?? preset.label}
               </button>
             ))}
           </div>
         </div>
 
         {uploadNotice && (
-          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2">
+          <p className="text-xs text-[#8A5E24] bg-[#FAF3E6] border border-[#E6D4B3] rounded-xl px-3.5 py-2">
             {uploadNotice}
           </p>
         )}
 
         {/* Sequential Queue Progress Banner */}
         {isProcessing && (
-          <div className="rounded-2xl bg-[#0F2C22] text-white p-3.5 sm:p-4 shadow-sm space-y-2">
+          <div className="rounded-xl bg-[#1C241E] text-[#F6F7F2] border border-[#323F35] p-3.5 sm:p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <ScanLine className="w-4 h-4 text-emerald-300 animate-pulse shrink-0" />
-                <p className="text-xs sm:text-sm font-semibold text-emerald-50 truncate">
-                  กำลังอ่านสลิป {progressInfo.current}/{progressInfo.total} รูป...
+                <ScanLine className="w-4 h-4 text-[#DCE6D5] animate-pulse shrink-0" strokeWidth={1.5} />
+                <p className="text-xs sm:text-sm font-medium text-[#F6F7F2] truncate">
+                  {t.batch.processingHeader(progressInfo.current, progressInfo.total)}
                 </p>
               </div>
-              <span className="text-xs font-bold tabular-nums text-emerald-300 shrink-0">
+              <span className="text-xs font-semibold font-num text-[#DCE6D5] shrink-0">
                 {overallPercent}%
               </span>
             </div>
-            <div className="w-full h-2 bg-emerald-950 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-[#2E3B31] rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-emerald-400 to-teal-300 rounded-full transition-all duration-200"
+                className="h-full bg-[#DCE6D5] rounded-full transition-all duration-200"
                 style={{ width: `${overallPercent}%` }}
               />
             </div>
-            <p className="text-[11px] text-emerald-200/85 truncate">
-              {progressInfo.stage || 'กำลังประมวลผล OCR ภาษาไทยทีละรูป เพื่อไม่ให้หน้าเว็บค้าง...'}
+            <p className="text-[11px] text-[#B8C4B9] truncate">
+              {progressInfo.stage || t.batch.processingFallback}
             </p>
           </div>
         )}
@@ -514,8 +508,8 @@ export function BatchSlipUploader({
         {items.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between px-0.5">
-              <h3 className="text-xs font-semibold text-[#476458]">
-                รายการตรวจสอบก่อนบันทึก ({items.length} รูป)
+              <h3 className="text-xs font-medium text-[#637066]">
+                {t.batch.reviewHeading(items.length)}
               </h3>
               {!isProcessing && (
                 <button
@@ -525,9 +519,9 @@ export function BatchSlipUploader({
                     setItems([])
                     setZoomedItem(null)
                   }}
-                  className="text-xs font-medium text-rose-500 hover:text-rose-700 cursor-pointer"
+                  className="text-xs font-medium text-[#A8423B] hover:text-[#8E3631] active:scale-95 transition-all duration-150 cursor-pointer"
                 >
-                  ล้างรายการทั้งหมด
+                  {t.batch.clearAllItems}
                 </button>
               )}
             </div>
@@ -536,87 +530,85 @@ export function BatchSlipUploader({
               const parsedAmount = parseFloat(item.amountStr)
               const hasValidAmount = !Number.isNaN(parsedAmount) && parsedAmount > 0
               const isBusy = item.status === 'queued' || item.status === 'scanning'
-              const needsManualAmount =
-                !isBusy && !hasValidAmount
+              const needsManualAmount = !isBusy && !hasValidAmount
               const categories = getCategoriesByType(item.type)
 
               return (
                 <div
                   key={item.id}
-                  className={`rounded-2xl border p-3.5 transition-all space-y-3 ${
+                  className={`rounded-xl border p-3.5 transition-colors space-y-3 ${
                     needsManualAmount
-                      ? 'border-amber-300 bg-[#FFFBF2] ring-1 ring-amber-200/80'
+                      ? 'border-[#DFC596] bg-[#FAF6EC]'
                       : item.status === 'scanning'
-                        ? 'border-emerald-300 bg-[#F2FBF6]'
-                        : 'border-emerald-100 bg-white shadow-2xs'
+                        ? 'border-[#397D54]/50 bg-[#F2F5EE]'
+                        : 'border-[#E2E6DC] bg-white'
                   }`}
                 >
-                  {/* Card Top Row: Thumbnail + Status + Amount + Delete */}
                   <div className="flex gap-3 items-start">
-                    {/* Clickable Thumbnail */}
                     <button
                       type="button"
                       onClick={() => item.previewUrl && setZoomedItem(item)}
                       disabled={!item.previewUrl}
-                      className="group relative w-16 h-22 sm:w-20 sm:h-26 rounded-xl overflow-hidden border border-emerald-200 bg-[#EEF7F2] shrink-0 cursor-pointer disabled:cursor-default"
-                      title="คลิกเพื่อขยายดูรูปสลิป"
+                      className="group relative w-16 h-22 sm:w-20 sm:h-26 rounded-lg overflow-hidden border border-[#DCE1D6] bg-[#EFF2E9] shrink-0 active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-default"
+                      title={t.batch.zoomTitle}
                     >
                       {item.previewUrl ? (
                         <>
                           <img
                             src={item.previewUrl}
-                            alt={`สลิปที่ ${idx + 1}`}
+                            alt={t.batch.slipAlt(idx + 1)}
                             className="w-full h-full object-cover"
                           />
-                          <span className="absolute inset-0 bg-[#0B241B]/0 group-hover:bg-[#0B241B]/35 transition-colors flex items-center justify-center">
-                            <ZoomIn className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                          <span className="absolute inset-0 bg-[#1C241E]/0 group-hover:bg-[#1C241E]/35 transition-colors flex items-center justify-center">
+                            <ZoomIn
+                              className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                              strokeWidth={1.5}
+                            />
                           </span>
                         </>
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-emerald-600">
-                          <Loader2 className="w-5 h-5 animate-spin" />
+                        <div className="w-full h-full flex items-center justify-center text-[#397D54]">
+                          <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.5} />
                         </div>
                       )}
                       {item.status === 'scanning' && (
-                        <div className="absolute inset-x-1 h-0.5 bg-emerald-400 shadow-[0_0_10px_2px_rgba(52,211,153,0.9)] animate-scan-beam" />
+                        <div className="absolute inset-x-1 h-px bg-[#397D54] animate-scan-beam" />
                       )}
                     </button>
 
-                    {/* Right Side Info + Prominent Amount */}
                     <div className="flex-1 min-w-0 space-y-2">
-                      {/* Header: Index, Bank, Status Pill, Delete */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span className="text-[11px] font-bold text-[#547266] bg-[#EEF7F2] px-2 py-0.5 rounded-md">
+                          <span className="text-[11px] font-semibold font-num text-[#4C5950] bg-[#EFF2E9] border border-[#E2E6DC] px-1.5 py-0.5 rounded-md">
                             #{idx + 1}
                           </span>
 
                           {item.status === 'queued' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
-                              <Clock className="w-3 h-3" />
-                              รอคิวอ่าน
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#637066] bg-[#EFF2E9] px-2 py-0.5 rounded-md">
+                              <Clock className="w-3 h-3" strokeWidth={1.5} />
+                              {t.batch.statusQueued}
                             </span>
                           )}
                           {item.status === 'scanning' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                              กำลังอ่านสลิป...
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2E6644] bg-[#DCE6D5] px-2 py-0.5 rounded-md">
+                              <Loader2 className="w-3 h-3 animate-spin" strokeWidth={1.5} />
+                              {t.batch.statusScanning}
                             </span>
                           )}
                           {!isBusy && hasValidAmount && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                              <CheckCircle2 className="w-3 h-3" />
-                              {item.status === 'success' ? 'อ่านสำเร็จ' : 'พร้อมบันทึก'}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2E6644] bg-[#DCE6D5] border border-[#C6D5BC] px-2 py-0.5 rounded-md">
+                              <CheckCircle2 className="w-3 h-3" strokeWidth={1.5} />
+                              {item.status === 'success' ? t.batch.statusSuccess : t.batch.statusReady}
                             </span>
                           )}
                           {needsManualAmount && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                              <AlertTriangle className="w-3 h-3" />
-                              อ่านจำนวนเงินไม่ได้
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A5E24] bg-[#FAF3E6] border border-[#E6D4B3] px-2 py-0.5 rounded-md">
+                              <AlertTriangle className="w-3 h-3" strokeWidth={1.5} />
+                              {t.batch.statusMissing}
                             </span>
                           )}
 
-                          <span className="text-[11px] text-[#5A756A] truncate max-w-[140px]">
+                          <span className="text-[11px] text-[#637066] truncate max-w-[140px]">
                             {item.bankName}
                           </span>
                         </div>
@@ -624,24 +616,23 @@ export function BatchSlipUploader({
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(item.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
-                          aria-label={`ลบสลิปรายการที่ ${idx + 1}`}
-                          title="ลบรายการนี้"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#7D8A80] hover:text-[#A8423B] hover:bg-[#F9ECEA] active:scale-95 transition-all duration-150 cursor-pointer shrink-0"
+                          aria-label={t.batch.removeItemAria(idx + 1)}
+                          title={t.batch.removeItemTitle}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                         </button>
                       </div>
 
-                      {/* Prominent Editable Amount Input */}
                       <div>
                         <div className="relative">
                           <span
-                            className={`absolute left-3 top-1/2 -translate-y-1/2 text-lg font-bold ${
+                            className={`absolute left-3 top-1/2 -translate-y-1/2 text-lg font-semibold font-num ${
                               needsManualAmount
-                                ? 'text-amber-600'
+                                ? 'text-[#9A6B2F]'
                                 : item.type === 'income'
-                                  ? 'text-emerald-600'
-                                  : 'text-rose-500'
+                                  ? 'text-[#397D54]'
+                                  : 'text-[#A8423B]'
                             }`}
                           >
                             ฿
@@ -652,59 +643,58 @@ export function BatchSlipUploader({
                             step="0.01"
                             min="0"
                             disabled={isBusy}
-                            placeholder={isBusy ? 'กำลังอ่านยอดเงิน...' : 'กรอกจำนวนเงิน'}
+                            placeholder={
+                              isBusy ? t.batch.amountPlaceholderBusy : t.batch.amountPlaceholderManual
+                            }
                             value={item.amountStr}
                             onChange={(e) =>
                               updateItem(item.id, { amountStr: e.target.value })
                             }
-                            className={`w-full pl-8 pr-3 py-2 text-lg font-bold tabular-nums rounded-xl border focus:outline-none focus:ring-2 transition-all disabled:opacity-60 ${
+                            className={`w-full pl-8 pr-3 py-2 text-lg font-semibold font-num rounded-xl border focus:outline-none transition-colors disabled:opacity-60 ${
                               needsManualAmount
-                                ? 'border-amber-400 bg-white text-[#112A22] placeholder:text-amber-500/80 focus:ring-amber-300'
-                                : 'border-emerald-200 bg-[#F8FCFA] text-[#112A22] focus:ring-emerald-400 focus:bg-white'
+                                ? 'border-[#D5B275] bg-white text-[#1C241E] placeholder:text-[#A47A3C] focus:border-[#9A6B2F]'
+                                : 'border-[#DCE1D6] bg-[#F6F7F2] text-[#1C241E] focus:border-[#397D54] focus:bg-white'
                             }`}
                           />
                         </div>
                         {needsManualAmount && (
-                          <p className="text-[11px] font-medium text-amber-800 mt-1">
-                            {item.errorMessage ||
-                              'ไม่พบยอดเงินในสลิปนี้ กรุณากรอกตัวเลขเอง (แตะรูปด้านซ้ายเพื่อขยายดูได้)'}
+                          <p className="text-[11px] font-medium text-[#8A5E24] mt-1">
+                            {item.errorMessage || t.batch.missingAmountHint}
                           </p>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Card Controls Grid: Type, Category, Date, Note */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-emerald-100/70">
-                    {/* Type Mini Toggle */}
-                    <div className="sm:col-span-4 grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[#EEF7F2] border border-emerald-100">
+                  {/* Card Controls Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-3 border-t border-dashed border-[#DCE1D6]">
+                    <div className="sm:col-span-4 grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC]">
                       <button
                         type="button"
                         onClick={() => handleTypeToggle(item, 'expense')}
-                        className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
                           item.type === 'expense'
-                            ? 'bg-white text-rose-600 shadow-2xs'
-                            : 'text-[#5A756A] hover:text-[#112A22]'
+                            ? 'bg-white text-[#A8423B] border-[#D5DDD0]'
+                            : 'border-transparent text-[#637066] hover:text-[#1C241E]'
                         }`}
                       >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        รายจ่าย
+                        <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        {t.common.expense}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleTypeToggle(item, 'income')}
-                        className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
                           item.type === 'income'
-                            ? 'bg-white text-emerald-700 shadow-2xs'
-                            : 'text-[#5A756A] hover:text-[#112A22]'
+                            ? 'bg-white text-[#397D54] border-[#D5DDD0]'
+                            : 'border-transparent text-[#637066] hover:text-[#1C241E]'
                         }`}
                       >
-                        <ArrowDownLeft className="w-3.5 h-3.5" />
-                        รายรับ
+                        <ArrowDownLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        {t.common.income}
                       </button>
                     </div>
 
-                    {/* Category Select */}
                     <div className="sm:col-span-4">
                       <select
                         value={item.categoryId}
@@ -714,20 +704,22 @@ export function BatchSlipUploader({
                             suggestedCategory: false,
                           })
                         }
-                        aria-label={`หมวดหมู่สลิปที่ ${idx + 1}`}
-                        className="w-full px-2.5 py-2 text-xs font-medium rounded-xl border border-emerald-200 bg-[#F8FCFA] text-[#112A22] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:bg-white cursor-pointer"
+                        aria-label={t.batch.categoryAria(idx + 1)}
+                        className="w-full px-2.5 py-2 text-xs font-medium rounded-xl border border-[#DCE1D6] bg-[#F6F7F2] text-[#1C241E] focus:outline-none focus:border-[#397D54] focus:bg-white cursor-pointer"
                       >
                         {categories.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.label}
+                            {getCategoryLabel(c.id)}
                           </option>
                         ))}
                       </select>
                     </div>
 
-                    {/* Date Input */}
                     <div className="sm:col-span-4 relative">
-                      <Calendar className="w-3.5 h-3.5 text-emerald-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Calendar
+                        className="w-3.5 h-3.5 text-[#397D54] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        strokeWidth={1.5}
+                      />
                       <input
                         type="date"
                         value={item.date}
@@ -737,20 +729,19 @@ export function BatchSlipUploader({
                             dateDetected: true,
                           })
                         }
-                        aria-label={`วันที่สลิปที่ ${idx + 1}`}
-                        className="w-full pl-8 pr-2 py-2 text-xs font-medium rounded-xl border border-emerald-200 bg-[#F8FCFA] text-[#112A22] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:bg-white"
+                        aria-label={t.batch.dateAria(idx + 1)}
+                        className="w-full pl-8 pr-2 py-2 text-xs font-medium font-num rounded-xl border border-[#DCE1D6] bg-[#F6F7F2] text-[#1C241E] focus:outline-none focus:border-[#397D54] focus:bg-white"
                       />
                     </div>
 
-                    {/* Note Input + Raw OCR text link */}
                     <div className="sm:col-span-12 flex items-center gap-2">
                       <input
                         type="text"
                         maxLength={120}
-                        placeholder="หมายเหตุ (เช่น ชื่อร้าน, รายละเอียดเพิ่มเติม...)"
+                        placeholder={t.batch.notePlaceholder}
                         value={item.note}
                         onChange={(e) => updateItem(item.id, { note: e.target.value })}
-                        className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-emerald-100 bg-[#F8FCFA] text-[#112A22] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:bg-white"
+                        className="flex-1 px-3 py-1.5 text-xs rounded-xl border border-[#E2E6DC] bg-[#F6F7F2] text-[#1C241E] placeholder:text-[#8A968D] focus:outline-none focus:border-[#397D54] focus:bg-white"
                       />
                       {item.rawText && (
                         <button
@@ -758,22 +749,21 @@ export function BatchSlipUploader({
                           onClick={() =>
                             setExpandedRawId((prev) => (prev === item.id ? null : item.id))
                           }
-                          className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#547266] hover:text-emerald-800 px-2 py-1.5 rounded-lg hover:bg-emerald-50 cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-0.5 text-[11px] font-medium font-num text-[#637066] hover:text-[#1C241E] px-2 py-1.5 rounded-lg hover:bg-[#EFF2E9] active:scale-95 transition-all duration-150 cursor-pointer shrink-0"
                         >
                           OCR
                           {expandedRawId === item.id ? (
-                            <ChevronUp className="w-3.5 h-3.5" />
+                            <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.5} />
                           ) : (
-                            <ChevronDown className="w-3.5 h-3.5" />
+                            <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.5} />
                           )}
                         </button>
                       )}
                     </div>
                   </div>
 
-                  {/* Collapsible Raw OCR Output */}
                   {expandedRawId === item.id && item.rawText && (
-                    <pre className="text-[11px] leading-relaxed bg-[#F4FBF7] border border-emerald-100 rounded-xl p-2.5 text-[#355347] max-h-28 overflow-y-auto whitespace-pre-wrap font-sans">
+                    <pre className="text-[11px] leading-relaxed bg-[#F6F7F2] border border-[#E2E6DC] rounded-lg p-2.5 text-[#4C5950] max-h-28 overflow-y-auto whitespace-pre-wrap font-mono">
                       {item.rawText}
                     </pre>
                   )}
@@ -785,25 +775,31 @@ export function BatchSlipUploader({
       </div>
 
       {/* Sticky Bottom Summary & Bulk Save Bar */}
-      <div className="shrink-0 border-t border-emerald-100 bg-gradient-to-r from-[#F4FBF7] to-white px-4 sm:px-5 py-3.5 pb-safe space-y-2.5">
+      <div className="shrink-0 border-t border-dashed border-[#D6DDD0] bg-[#F6F7F2] px-4 sm:px-5 py-3.5 pb-safe space-y-2.5">
         {items.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="text-[#355347] font-semibold">
-              ทั้งหมด <span className="text-emerald-800">{summary.totalItems} รายการ</span>
-              <span className="mx-1.5 text-emerald-300">|</span>
-              รวม{' '}
-              <span className="text-sm font-bold tabular-nums text-emerald-700">
+            <div className="text-[#4C5950] font-medium">
+              {t.batch.summaryTotalLabel}{' '}
+              <span className="font-num font-semibold text-[#1C241E]">
+                {t.common.itemsCount(summary.totalItems)}
+              </span>
+              <span className="mx-1.5 text-[#C5CFC0]">|</span>
+              {t.batch.summarySumLabel}{' '}
+              <span className="text-sm font-semibold font-num text-[#397D54]">
                 {formatTHB(summary.totalAll, summary.totalAll % 1 !== 0)}
               </span>
             </div>
 
             {summary.missingAmountCount > 0 ? (
-              <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                รอเติมยอดเงิน {summary.missingAmountCount} รูป (จะบันทึกเฉพาะ {summary.validCount} รูปที่ครบ)
+              <span className="text-[11px] font-medium text-[#8A5E24] bg-[#FAF3E6] border border-[#E6D4B3] px-2 py-0.5 rounded-md">
+                {t.batch.summaryMissingNotice(summary.missingAmountCount, summary.validCount)}
               </span>
             ) : summary.totalIncome > 0 && summary.totalExpense > 0 ? (
-              <span className="text-[11px] text-[#547266] tabular-nums">
-                จ่าย {formatTHB(summary.totalExpense)} • รับ {formatTHB(summary.totalIncome)}
+              <span className="text-[11px] text-[#637066] font-num">
+                {t.batch.summarySplit(
+                  formatTHB(summary.totalExpense),
+                  formatTHB(summary.totalIncome),
+                )}
               </span>
             ) : null}
           </div>
@@ -813,21 +809,21 @@ export function BatchSlipUploader({
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 py-3 rounded-2xl border border-emerald-200 bg-white text-sm font-semibold text-[#476458] hover:bg-emerald-50 transition-colors cursor-pointer"
+            className="flex-1 py-2.5 rounded-xl border border-[#DCE1D6] bg-white hover:bg-[#EFF2E9] text-sm font-medium text-[#637066] hover:text-[#1C241E] active:scale-95 transition-all duration-150 cursor-pointer"
           >
-            ยกเลิก
+            {t.common.cancel}
           </button>
           <button
             type="button"
             onClick={handleBulkSave}
             disabled={isProcessing || summary.validCount === 0}
-            className="flex-[1.7] py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white text-sm font-semibold shadow-md shadow-emerald-500/25 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="flex-[1.7] py-2.5 rounded-xl bg-[#397D54] hover:bg-[#2E6644] border border-[#2E6644] text-[#F6F7F2] text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all duration-150 cursor-pointer"
           >
             {isProcessing
-              ? `กำลังอ่านสลิป (${progressInfo.current}/${progressInfo.total})...`
+              ? t.batch.saveBtnProcessing(progressInfo.current, progressInfo.total)
               : summary.validCount > 0
-                ? `บันทึกทั้งหมด (${summary.validCount} รายการ)`
-                : 'บันทึกทั้งหมด'}
+                ? t.batch.saveBtnCount(summary.validCount)
+                : t.batch.saveBtnDefault}
           </button>
         </div>
       </div>
@@ -835,34 +831,34 @@ export function BatchSlipUploader({
       {/* Inline Full-Size Slip Zoom Lightbox */}
       {zoomedItem && zoomedItem.previewUrl && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0B241B]/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#1C241E]/70 backdrop-blur-[2px] p-4"
           onClick={() => setZoomedItem(null)}
         >
           <div
-            className="animate-modal-up max-w-sm w-full bg-white rounded-3xl overflow-hidden shadow-2xl border border-emerald-200"
+            className="animate-modal-up max-w-sm w-full bg-white rounded-2xl overflow-hidden border border-[#D4DCCE]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 bg-[#ECFDF5] border-b border-emerald-100">
+            <div className="flex items-center justify-between px-4 py-3 bg-[#F6F7F2] border-b border-[#E2E6DC]">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#112A22] truncate">
+                <p className="text-xs font-semibold text-[#1C241E] truncate">
                   {zoomedItem.bankName}
                 </p>
-                <p className="text-[11px] text-[#547266] truncate">{zoomedItem.fileName}</p>
+                <p className="text-[11px] text-[#637066] truncate">{zoomedItem.fileName}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setZoomedItem(null)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#547266] hover:bg-emerald-100 cursor-pointer shrink-0"
-                aria-label="ปิดภาพขยาย"
+                className="w-8 h-8 rounded-lg border border-transparent hover:border-[#E2E6DC] hover:bg-white flex items-center justify-center text-[#637066] active:scale-95 transition-all duration-150 cursor-pointer shrink-0"
+                aria-label={t.batch.closeZoomAria}
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="p-4 bg-[#F4FBF7] flex justify-center">
+            <div className="p-4 bg-[#EFF2E9] flex justify-center">
               <img
                 src={zoomedItem.previewUrl}
-                alt="ภาพขยายรูปสลิป"
-                className="max-h-[68vh] w-auto object-contain rounded-2xl border border-emerald-200 bg-white shadow-xs"
+                alt={t.slipPreview.imageAlt}
+                className="max-h-[68vh] w-auto object-contain rounded-xl border border-[#DCE1D6] bg-white"
               />
             </div>
           </div>

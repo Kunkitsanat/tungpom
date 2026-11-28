@@ -1,3 +1,5 @@
+import type { Language } from '../i18n/translations'
+
 export const THAI_MONTHS = [
   'มกราคม',
   'กุมภาพันธ์',
@@ -40,8 +42,66 @@ export const THAI_WEEKDAYS = [
   'วันเสาร์',
 ]
 
+export const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+export const EN_SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+]
+
+export const EN_WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+export const EN_WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+]
+
 export function toBuddhistYear(year: number): number {
   return year + 543
+}
+
+export function getMonths(lang: Language): string[] {
+  return lang === 'th' ? THAI_MONTHS : EN_MONTHS
+}
+
+export function getShortMonths(lang: Language): string[] {
+  return lang === 'th' ? THAI_SHORT_MONTHS : EN_SHORT_MONTHS
+}
+
+export function getWeekdaysShort(lang: Language): string[] {
+  return lang === 'th' ? THAI_WEEKDAYS_SHORT : EN_WEEKDAYS_SHORT
+}
+
+export function formatDisplayYear(year: number, lang: Language): number {
+  return lang === 'th' ? toBuddhistYear(year) : year
 }
 
 export function formatTHB(amount: number, showDecimals = false): string {
@@ -71,32 +131,54 @@ export function formatCompactTHB(amount: number): string {
   return `${sign}฿${abs}`
 }
 
-export function formatMonthYearTH(year: number, monthIndex: number): string {
-  return `${THAI_MONTHS[monthIndex]} ${toBuddhistYear(year)}`
+export function formatMonthYear(year: number, monthIndex: number, lang: Language = 'th'): string {
+  const months = getMonths(lang)
+  return `${months[monthIndex]} ${formatDisplayYear(year, lang)}`
 }
 
-export function formatDateTH(isoDate: string): string {
+export function formatMonthYearTH(year: number, monthIndex: number): string {
+  return formatMonthYear(year, monthIndex, 'th')
+}
+
+export function formatDate(isoDate: string, lang: Language = 'th'): string {
   const parts = isoDate.split('-').map(Number)
   if (parts.length !== 3) return isoDate
   const [y, m, d] = parts
-  return `${d} ${THAI_SHORT_MONTHS[m - 1]} ${toBuddhistYear(y)}`
+  const shortMonths = getShortMonths(lang)
+  return `${d} ${shortMonths[m - 1]} ${formatDisplayYear(y, lang)}`
 }
 
-export function formatFullDateTH(isoDate: string): string {
+export function formatDateTH(isoDate: string): string {
+  return formatDate(isoDate, 'th')
+}
+
+export function formatFullDate(isoDate: string, lang: Language = 'th'): string {
   const parts = isoDate.split('-').map(Number)
   if (parts.length !== 3) return isoDate
   const [y, m, d] = parts
   const dt = new Date(y, m - 1, d)
-  const weekday = THAI_WEEKDAYS[dt.getDay()] ?? ''
-  return `${weekday}ที่ ${d} ${THAI_MONTHS[m - 1]} ${toBuddhistYear(y)}`
+  if (lang === 'th') {
+    const weekday = THAI_WEEKDAYS[dt.getDay()] ?? ''
+    return `${weekday}ที่ ${d} ${THAI_MONTHS[m - 1]} ${toBuddhistYear(y)}`
+  }
+  const weekday = EN_WEEKDAYS[dt.getDay()] ?? ''
+  return `${weekday}, ${d} ${EN_MONTHS[m - 1]} ${y}`
 }
 
-export function formatRelativeDateHeader(isoDate: string): string {
+export function formatFullDateTH(isoDate: string): string {
+  return formatFullDate(isoDate, 'th')
+}
+
+export function formatRelativeDateHeader(isoDate: string, lang: Language = 'th'): string {
   const today = getTodayISO()
   const yesterday = shiftDateISO(today, -1)
-  if (isoDate === today) return `วันนี้ • ${formatDateTH(isoDate)}`
-  if (isoDate === yesterday) return `เมื่อวาน • ${formatDateTH(isoDate)}`
-  return formatDateTH(isoDate)
+  if (isoDate === today) {
+    return `${lang === 'th' ? 'วันนี้' : 'Today'} • ${formatDate(isoDate, lang)}`
+  }
+  if (isoDate === yesterday) {
+    return `${lang === 'th' ? 'เมื่อวาน' : 'Yesterday'} • ${formatDate(isoDate, lang)}`
+  }
+  return formatDate(isoDate, lang)
 }
 
 export function getTodayISO(): string {

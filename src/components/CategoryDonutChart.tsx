@@ -3,11 +3,13 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { PieChart as PieChartIcon } from 'lucide-react'
 import type { Transaction, TransactionType } from '../types/finance'
 import { CATEGORY_MAP } from '../constants/categories'
+import { useLanguage } from '../i18n/LanguageContext'
 import { formatTHB } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
 
 interface CategoryDonutChartProps {
   transactions: Transaction[]
+  compact?: boolean
 }
 
 interface SliceDatum {
@@ -19,12 +21,13 @@ interface SliceDatum {
   count: number
 }
 
-export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
+export function CategoryDonutChart({ transactions, compact = false }: CategoryDonutChartProps) {
+  const { t, getCategoryLabel } = useLanguage()
   const [chartType, setChartType] = useState<TransactionType>('expense')
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
 
   const { slices, total } = useMemo(() => {
-    const filtered = transactions.filter((t) => t.type === chartType)
+    const filtered = transactions.filter((tx) => tx.type === chartType)
     const totals = new Map<Transaction['categoryId'], { sum: number; count: number }>()
     let grandTotal = 0
 
@@ -39,44 +42,44 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
         const cat = CATEGORY_MAP[catId]
         return {
           categoryId: catId,
-          name: cat?.label ?? 'อื่นๆ',
+          name: getCategoryLabel(catId),
           value: Math.round(info.sum * 100) / 100,
           percent: grandTotal > 0 ? (info.sum / grandTotal) * 100 : 0,
-          color: cat?.color ?? '#94A3B8',
+          color: cat?.color ?? '#637066',
           count: info.count,
         }
       })
       .sort((a, b) => b.value - a.value)
 
     return { slices: items, total: grandTotal }
-  }, [transactions, chartType])
+  }, [transactions, chartType, getCategoryLabel])
 
   const activeSlice = activeIndex !== null ? slices[activeIndex] : null
 
   return (
-    <div className="bg-white rounded-3xl border border-emerald-100/90 shadow-xs p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+    <div className="bg-white rounded-2xl border border-[#E2E6DC] p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
         <div>
-          <h3 className="text-base font-semibold text-[#112A22]">สัดส่วนตามหมวดหมู่</h3>
-          <p className="text-xs text-[#5A756A]">
-            เปอร์เซ็นต์{chartType === 'expense' ? 'การใช้จ่าย' : 'รายรับ'}ในเดือนที่เลือก
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D8A80]">
+            {t.donut.eyebrow}
           </p>
+          <h3 className="text-base font-semibold text-[#1C241E] mt-0.5">{t.donut.title}</h3>
         </div>
 
-        <div className="inline-flex p-1 rounded-xl bg-[#EEF7F2] border border-emerald-100">
+        <div className="inline-flex p-0.5 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC]">
           <button
             type="button"
             onClick={() => {
               setChartType('expense')
               setActiveIndex(null)
             }}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`px-3 py-1 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
               chartType === 'expense'
-                ? 'bg-white text-rose-600 shadow-xs'
-                : 'text-[#5A756A] hover:text-[#112A22]'
+                ? 'bg-white text-[#A8423B] border-[#D5DDD0]'
+                : 'border-transparent text-[#637066] hover:text-[#1C241E]'
             }`}
           >
-            รายจ่าย
+            {t.common.expense}
           </button>
           <button
             type="button"
@@ -84,33 +87,41 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
               setChartType('income')
               setActiveIndex(null)
             }}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`px-3 py-1 rounded-lg text-xs font-medium border active:scale-95 transition-all duration-150 cursor-pointer ${
               chartType === 'income'
-                ? 'bg-white text-emerald-700 shadow-xs'
-                : 'text-[#5A756A] hover:text-[#112A22]'
+                ? 'bg-white text-[#397D54] border-[#D5DDD0]'
+                : 'border-transparent text-[#637066] hover:text-[#1C241E]'
             }`}
           >
-            รายรับ
+            {t.common.income}
           </button>
         </div>
       </div>
 
       {slices.length === 0 ? (
-        <div className="py-12 flex flex-col items-center justify-center text-center">
-          <div className="w-14 h-14 rounded-2xl bg-[#EEF7F2] text-emerald-600 flex items-center justify-center mb-3">
-            <PieChartIcon className="w-7 h-7 opacity-75" />
+        <div className="py-12 flex flex-col items-center justify-center text-center border border-dashed border-[#D6DDD0] rounded-xl bg-[#F6F7F2]/60">
+          <div className="w-11 h-11 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC] text-[#397D54] flex items-center justify-center mb-3">
+            <PieChartIcon className="w-5 h-5" strokeWidth={1.5} />
           </div>
-          <p className="text-sm font-medium text-[#355347]">
-            ยังไม่มีรายการ{chartType === 'expense' ? 'รายจ่าย' : 'รายรับ'}ในเดือนนี้
+          <p className="text-sm font-medium text-[#1C241E]">
+            {chartType === 'expense' ? t.donut.emptyExpense : t.donut.emptyIncome}
           </p>
-          <p className="text-xs text-[#6B877B] mt-1">
-            เพิ่มรายการใหม่เพื่อดูสัดส่วนกราฟวงกลมแยกตามหมวดหมู่
-          </p>
+          <p className="text-xs text-[#637066] mt-1">{t.donut.emptyHint}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <div
+          className={
+            compact
+              ? 'space-y-5'
+              : 'grid grid-cols-1 md:grid-cols-12 gap-6 items-center'
+          }
+        >
           {/* Donut Chart */}
-          <div className="md:col-span-5 relative h-56 flex items-center justify-center">
+          <div
+            className={`${
+              compact ? 'h-52' : 'md:col-span-5 h-56'
+            } relative flex items-center justify-center`}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -119,11 +130,12 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  innerRadius="62%"
-                  outerRadius="86%"
-                  paddingAngle={slices.length > 1 ? 3 : 0}
-                  cornerRadius={6}
-                  stroke="none"
+                  innerRadius="66%"
+                  outerRadius="88%"
+                  paddingAngle={slices.length > 1 ? 2.5 : 0}
+                  cornerRadius={4}
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
                   onMouseEnter={(_, idx) => setActiveIndex(idx)}
                   onMouseLeave={() => setActiveIndex(null)}
                 >
@@ -131,18 +143,20 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
                     <Cell
                       key={entry.categoryId}
                       fill={entry.color}
-                      opacity={activeIndex === null || activeIndex === idx ? 1 : 0.45}
-                      style={{ cursor: 'pointer', transition: 'opacity 180ms ease' }}
+                      opacity={activeIndex === null || activeIndex === idx ? 1 : 0.35}
+                      style={{ cursor: 'pointer', transition: 'opacity 160ms ease' }}
                     />
                   ))}
                 </Pie>
                 <Tooltip
                   formatter={(value: number, name: string) => [formatTHB(value), name]}
                   contentStyle={{
-                    borderRadius: '14px',
-                    border: '1px solid #D1FAE5',
-                    boxShadow: '0 10px 25px -5px rgba(6, 78, 59, 0.12)',
+                    borderRadius: '12px',
+                    border: '1px solid #D5DDD0',
+                    backgroundColor: '#FFFFFF',
+                    boxShadow: 'none',
                     fontSize: '12px',
+                    fontFamily: 'IBM Plex Mono, monospace',
                     padding: '8px 12px',
                   }}
                 />
@@ -150,15 +164,19 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
             </ResponsiveContainer>
 
             {/* Center label */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-8 text-center">
-              <span className="text-[11px] font-medium text-[#5A756A] truncate max-w-full">
-                {activeSlice ? activeSlice.name : chartType === 'expense' ? 'รายจ่ายรวม' : 'รายรับรวม'}
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-10 text-center">
+              <span className="text-[11px] font-medium text-[#637066] truncate max-w-full">
+                {activeSlice
+                  ? activeSlice.name
+                  : chartType === 'expense'
+                    ? t.donut.totalExpense
+                    : t.donut.totalIncome}
               </span>
-              <span className="text-lg font-bold tabular-nums text-[#112A22] mt-0.5">
+              <span className="text-base sm:text-lg font-semibold font-num text-[#1C241E] mt-0.5">
                 {formatTHB(activeSlice ? activeSlice.value : total)}
               </span>
               {activeSlice && (
-                <span className="text-xs font-semibold text-emerald-700 mt-0.5 tabular-nums">
+                <span className="text-[11px] font-semibold font-num text-[#397D54] mt-0.5">
                   {activeSlice.percent.toFixed(1)}%
                 </span>
               )}
@@ -166,7 +184,11 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
           </div>
 
           {/* Ranked Category Breakdown */}
-          <div className="md:col-span-7 space-y-2.5">
+          <div
+            className={`${
+              compact ? '' : 'md:col-span-7'
+            } divide-y divide-dashed divide-[#E2E6DC] border-t border-dashed border-[#E2E6DC]`}
+          >
             {slices.map((slice, idx) => {
               const cat = CATEGORY_MAP[slice.categoryId]
               const isHighlighted = activeIndex === idx
@@ -175,37 +197,42 @@ export function CategoryDonutChart({ transactions }: CategoryDonutChartProps) {
                   key={slice.categoryId}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onMouseLeave={() => setActiveIndex(null)}
-                  className={`p-2.5 rounded-2xl transition-colors ${
-                    isHighlighted ? 'bg-[#F0FAF5]' : 'hover:bg-[#F7FCF9]'
+                  className={`py-3 px-2 -mx-2 rounded-lg transition-colors ${
+                    isHighlighted ? 'bg-[#F6F7F2]' : 'hover:bg-[#F6F7F2]/70'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${cat?.bgClass ?? 'bg-slate-100'} ${cat?.textClass ?? 'text-slate-600'}`}
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border border-black/5 ${cat?.bgClass ?? 'bg-[#EFF2E9]'} ${cat?.textClass ?? 'text-[#4F5B52]'}`}
                       >
-                        <CategoryIcon name={cat?.iconName ?? 'MoreHorizontal'} className="w-4 h-4" />
+                        <CategoryIcon name={cat?.iconName ?? 'MoreHorizontal'} className="w-3.5 h-3.5" />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#112A22] truncate">
+                        <p className="text-xs sm:text-sm font-medium text-[#1C241E] truncate">
                           {slice.name}
                         </p>
-                        <p className="text-[11px] text-[#6A867A]">{slice.count} รายการ</p>
+                        <p className="text-[10px] text-[#7D8A80] font-num">
+                          {t.common.itemsCount(slice.count)}
+                        </p>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <p className="text-sm font-bold tabular-nums text-[#112A22]">
+                      <p className="text-xs sm:text-sm font-semibold font-num text-[#1C241E]">
                         {formatTHB(slice.value)}
                       </p>
-                      <p className="text-xs font-semibold tabular-nums" style={{ color: slice.color }}>
+                      <p
+                        className="text-[11px] font-medium font-num"
+                        style={{ color: slice.color }}
+                      >
                         {slice.percent.toFixed(1)}%
                       </p>
                     </div>
                   </div>
 
-                  {/* Progress bar */}
-                  <div className="h-1.5 w-full rounded-full bg-emerald-50 overflow-hidden">
+                  {/* Minimal Hairline Bar */}
+                  <div className="h-1 w-full rounded-full bg-[#EFF2E9] overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{

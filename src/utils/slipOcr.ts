@@ -1,5 +1,6 @@
 import { createWorker, type Worker } from 'tesseract.js'
 import type { CategoryId, SlipScanResult } from '../types/finance'
+import { TRANSLATIONS, type Language } from '../i18n/translations'
 import { getTodayISO } from './format'
 import { parseThaiSlipText } from './slipParser'
 
@@ -21,24 +22,23 @@ export interface ScanProgressCallback {
 
 let workerPromise: Promise<Worker> | null = null
 let activeProgressCallback: ScanProgressCallback | null = null
+let activeOcrLang: Language = 'th'
 
 async function getOcrWorker(): Promise<Worker> {
   if (!workerPromise) {
     workerPromise = createWorker('tha+eng', 1, {
       logger: (msg) => {
         if (!activeProgressCallback) return
+        const stages = TRANSLATIONS[activeOcrLang].ocrStages
         const pct = Math.round((msg.progress ?? 0) * 100)
         if (msg.status === 'loading tesseract core') {
-          activeProgressCallback('กำลังเตรียมเครื่องมืออ่านสลิป...', Math.min(20, Math.round(pct * 0.2)))
+          activeProgressCallback(stages.loadingCore, Math.min(20, Math.round(pct * 0.2)))
         } else if (msg.status === 'loading language traineddata') {
-          activeProgressCallback(
-            'กำลังโหลดชุดภาษาไทย-อังกฤษ (ครั้งแรกอาจใช้เวลาสักครู่)...',
-            20 + Math.round(pct * 0.35),
-          )
+          activeProgressCallback(stages.loadingLang, 20 + Math.round(pct * 0.35))
         } else if (msg.status === 'initializing api') {
-          activeProgressCallback('กำลังเปิดใช้งานระบบ OCR...', 60)
+          activeProgressCallback(stages.initializing, 60)
         } else if (msg.status === 'recognizing text') {
-          activeProgressCallback('กำลังอ่านยอดเงินและวันที่จากสลิป...', 62 + Math.round(pct * 0.36))
+          activeProgressCallback(stages.recognizing, 62 + Math.round(pct * 0.36))
         }
       },
     }).catch((err) => {
@@ -306,8 +306,11 @@ export function generateDemoSlipImage(preset: DemoSlipPreset): string {
 export async function scanSlipFile(
   file: File,
   onProgress?: ScanProgressCallback,
+  lang: Language = 'th',
 ): Promise<SlipScanResult> {
-  onProgress?.('กำลังเตรียมรูปภาพสลิป...', 5)
+  activeOcrLang = lang
+  const stages = TRANSLATIONS[lang].ocrStages
+  onProgress?.(stages.preparing, 5)
   const img = await loadImageFromFile(file)
   const previewDataUrl = createPreviewThumbnail(img)
   const enhancedCanvas = preprocessImageForOcr(img, 'enhanced')
@@ -322,7 +325,7 @@ export async function scanSlipFile(
 
     // If either amount or date wasn't found, do a quick fallback pass on raw image
     if (parsed.amount === null || parsed.date === null) {
-      onProgress?.('กำลังตรวจสอบรายละเอียดเพิ่มเติมจากรูปต้นฉบับ...', 92)
+      onProgress?.(stages.fallbackPass, 92)
       const rawCanvas = preprocessImageForOcr(img, 'raw')
       const secondPass = await worker.recognize(rawCanvas)
       const secondText = secondPass.data.text || ''
@@ -352,7 +355,7 @@ export async function scanSlipFile(
       confidence = Math.max(confidence, (secondPass.data.confidence ?? 0) / 100)
     }
 
-    onProgress?.('อ่านสลิปเสร็จสมบูรณ์', 100)
+    onProgress?.(stages.done, 100)
 
     return {
       amount: parsed.amount,

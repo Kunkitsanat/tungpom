@@ -17,15 +17,16 @@ import {
 } from 'lucide-react'
 import type { Transaction } from '../types/finance'
 import { CATEGORY_MAP } from '../constants/categories'
+import { useLanguage } from '../i18n/LanguageContext'
 import {
-  THAI_MONTHS,
-  THAI_WEEKDAYS_SHORT,
   formatCompactTHB,
-  formatFullDateTH,
+  formatDisplayYear,
+  formatFullDate,
   formatSignedTHB,
   formatTHB,
+  getMonths,
   getTodayISO,
-  toBuddhistYear,
+  getWeekdaysShort,
 } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
 
@@ -55,12 +56,16 @@ export function DailyCalendarView({
   onDelete,
   onPreviewSlip,
 }: DailyCalendarViewProps) {
+  const { lang, t, getCategoryLabel } = useLanguage()
+  const months = getMonths(lang)
+  const weekdaysShort = getWeekdaysShort(lang)
+
   const todayIso = getTodayISO()
   const [selYear, selMonthNum] = selectedDate.split('-').map(Number)
   const [viewYear, setViewYear] = useState(selYear || new Date().getFullYear())
   const [viewMonth, setViewMonth] = useState(
     selMonthNum ? selMonthNum - 1 : new Date().getMonth(),
-  ) // 0..11
+  )
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -71,7 +76,6 @@ export function DailyCalendarView({
     }
   }, [selectedDate])
 
-  // Map every YYYY-MM-DD -> daily totals & items
   const dailyMap = useMemo(() => {
     const map = new Map<string, DayAggregate>()
     for (const tx of transactions) {
@@ -90,9 +94,8 @@ export function DailyCalendarView({
     return map
   }, [transactions])
 
-  // Build calendar cells for viewYear/viewMonth
   const calendarCells = useMemo(() => {
-    const firstDay = new Date(viewYear, viewMonth, 1).getDay() // 0 (Sun)..6 (Sat)
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay()
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
     const cells: (null | { day: number; iso: string })[] = []
     for (let i = 0; i < firstDay; i++) cells.push(null)
@@ -140,30 +143,31 @@ export function DailyCalendarView({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      {/* Left/Top: Interactive Calendar Card */}
-      <div className="lg:col-span-7 bg-white rounded-3xl border border-emerald-100/90 shadow-xs p-4 sm:p-5 space-y-4">
-        {/* Top Controls: Month nav + Direct Date Picker */}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Left/Top: Interactive Calendar Card (7 cols) */}
+      <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E2E6DC] p-5 sm:p-6 space-y-5">
+        {/* Top Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={handlePrevMonth}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#456357] hover:bg-emerald-50 hover:text-emerald-800 transition-colors cursor-pointer"
-              aria-label="เดือนก่อนหน้า"
+              className="w-8 h-8 rounded-lg border border-[#E2E6DC] bg-[#F6F7F2] hover:bg-[#DCE6D5] flex items-center justify-center text-[#4C5950] hover:text-[#1C241E] active:scale-95 transition-all duration-150 cursor-pointer"
+              aria-label={t.calendar.prevMonth}
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
             </button>
-            <h3 className="font-display text-sm sm:text-base font-semibold text-[#112A22] px-1.5 min-w-[135px] text-center">
-              {THAI_MONTHS[viewMonth]} {toBuddhistYear(viewYear)}
+            <h3 className="font-display text-sm sm:text-base font-semibold text-[#1C241E] px-2 min-w-[140px] text-center">
+              {months[viewMonth]}{' '}
+              <span className="font-num text-[#397D54]">{formatDisplayYear(viewYear, lang)}</span>
             </h3>
             <button
               type="button"
               onClick={handleNextMonth}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-[#456357] hover:bg-emerald-50 hover:text-emerald-800 transition-colors cursor-pointer"
-              aria-label="เดือนถัดไป"
+              className="w-8 h-8 rounded-lg border border-[#E2E6DC] bg-[#F6F7F2] hover:bg-[#DCE6D5] flex items-center justify-center text-[#4C5950] hover:text-[#1C241E] active:scale-95 transition-all duration-150 cursor-pointer"
+              aria-label={t.calendar.nextMonth}
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
 
@@ -171,30 +175,33 @@ export function DailyCalendarView({
             <button
               type="button"
               onClick={() => handleJumpToDate(todayIso)}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#DCE6D5] hover:bg-[#CEE0C4] border border-[#C6D5BC] text-[#2E6644] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
             >
-              วันนี้
+              {t.common.today}
             </button>
             <div className="relative">
-              <CalendarIcon className="w-3.5 h-3.5 text-emerald-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <CalendarIcon
+                className="w-3.5 h-3.5 text-[#397D54] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                strokeWidth={1.5}
+              />
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => handleJumpToDate(e.target.value)}
-                aria-label="เลือกวันที่เพื่อดูสรุปรายวัน"
-                className="pl-8 pr-2.5 py-1.5 text-xs font-medium rounded-xl border border-emerald-200 bg-[#F7FCF9] text-[#112A22] focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+                aria-label={t.calendar.pickDateAria}
+                className="pl-8 pr-2.5 py-1.5 text-xs font-medium font-num rounded-xl border border-[#DCE1D6] bg-[#F6F7F2] text-[#1C241E] focus:outline-none focus:border-[#397D54] focus:bg-white cursor-pointer"
               />
             </div>
           </div>
         </div>
 
         {/* Weekday Headers */}
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {THAI_WEEKDAYS_SHORT.map((dayName, idx) => (
+        <div className="grid grid-cols-7 gap-1 text-center border-b border-dashed border-[#E2E6DC] pb-2">
+          {weekdaysShort.map((dayName, idx) => (
             <div
               key={dayName}
-              className={`text-[11px] font-semibold py-1.5 ${
-                idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-emerald-700' : 'text-[#5A756A]'
+              className={`text-[11px] font-medium py-1 ${
+                idx === 0 ? 'text-[#A8423B]' : idx === 6 ? 'text-[#397D54]' : 'text-[#637066]'
               }`}
             >
               {dayName}
@@ -203,7 +210,7 @@ export function DailyCalendarView({
         </div>
 
         {/* Calendar Days Grid */}
-        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+        <div className="grid grid-cols-7 gap-1.5">
           {calendarCells.map((cell, idx) => {
             if (!cell) {
               return <div key={`empty-${idx}`} className="h-14 sm:h-16" />
@@ -220,19 +227,19 @@ export function DailyCalendarView({
                 key={cell.iso}
                 type="button"
                 onClick={() => onSelectDate(cell.iso)}
-                className={`relative h-14 sm:h-16 rounded-2xl p-1 sm:p-1.5 flex flex-col items-center justify-between border transition-all cursor-pointer ${
+                className={`relative h-14 sm:h-16 rounded-xl p-1 sm:p-1.5 flex flex-col items-center justify-between border active:scale-95 transition-all duration-150 cursor-pointer ${
                   isSelected
-                    ? 'bg-gradient-to-br from-emerald-500 to-teal-500 text-white border-emerald-500 shadow-sm shadow-emerald-500/25'
+                    ? 'bg-[#397D54] text-[#F6F7F2] border-[#2E6644]'
                     : isToday
-                      ? 'bg-emerald-50/90 border-emerald-400 text-emerald-900 hover:bg-emerald-100/70'
+                      ? 'bg-[#DCE6D5]/70 border-[#397D54]/50 text-[#1C241E] hover:bg-[#DCE6D5]'
                       : hasTx
-                        ? 'bg-[#FAFDFB] border-emerald-100 text-[#112A22] hover:border-emerald-300 hover:bg-[#F0FAF5]'
-                        : 'bg-white border-transparent text-[#6A867A] hover:bg-[#F6FBF8] hover:border-emerald-100'
+                        ? 'bg-[#F6F7F2] border-[#E2E6DC] text-[#1C241E] hover:border-[#397D54]/40 hover:bg-[#EFF2E9]'
+                        : 'bg-white border-transparent text-[#7D8A80] hover:bg-[#F6F7F2] hover:border-[#E2E6DC]'
                 }`}
               >
                 <span
-                  className={`text-xs sm:text-sm font-semibold tabular-nums leading-none mt-0.5 ${
-                    isSelected ? 'text-white' : isToday ? 'text-emerald-800 font-bold' : ''
+                  className={`text-xs sm:text-sm font-medium font-num leading-none mt-0.5 ${
+                    isSelected ? 'text-[#F6F7F2] font-semibold' : isToday ? 'text-[#2E6644] font-semibold' : ''
                   }`}
                 >
                   {cell.day}
@@ -240,31 +247,29 @@ export function DailyCalendarView({
 
                 {hasTx ? (
                   <div className="w-full flex flex-col items-center gap-0.5">
-                    {/* Colored indicator dots */}
                     <div className="flex items-center gap-0.5">
                       {agg.income > 0 && (
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? 'bg-emerald-200' : 'bg-emerald-500'
+                            isSelected ? 'bg-[#DCE6D5]' : 'bg-[#397D54]'
                           }`}
                         />
                       )}
                       {agg.expense > 0 && (
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSelected ? 'bg-rose-200' : 'bg-rose-400'
+                            isSelected ? 'bg-[#F4C4BE]' : 'bg-[#A8423B]'
                           }`}
                         />
                       )}
                     </div>
-                    {/* Compact net value */}
                     <span
-                      className={`text-[9px] sm:text-[10px] font-bold tabular-nums leading-none truncate max-w-full ${
+                      className={`text-[9px] sm:text-[10px] font-semibold font-num leading-none truncate max-w-full ${
                         isSelected
-                          ? 'text-white/95'
+                          ? 'text-[#F6F7F2]/95'
                           : isDayPositive
-                            ? 'text-emerald-700'
-                            : 'text-rose-500'
+                            ? 'text-[#397D54]'
+                            : 'text-[#A8423B]'
                       }`}
                     >
                       {agg.net >= 0 ? '+' : ''}
@@ -280,100 +285,103 @@ export function DailyCalendarView({
         </div>
 
         {/* Legend */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-100 text-[11px] text-[#5A756A]">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              รายรับ / บวก
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-dashed border-[#E2E6DC] text-[11px] text-[#637066]">
+          <div className="flex items-center gap-3.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#397D54]" />
+              {t.calendar.legendIncome}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-rose-400" />
-              รายจ่าย / ลบ
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#A8423B]" />
+              {t.calendar.legendExpense}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-md border border-emerald-400 bg-emerald-50" />
-              วันนี้
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm border border-[#397D54]/50 bg-[#DCE6D5]" />
+              {t.calendar.legendToday}
             </span>
           </div>
-          <span>แตะวันที่เพื่อดูรายละเอียด</span>
+          <span>{t.calendar.tapHint}</span>
         </div>
       </div>
 
-      {/* Right/Bottom: Selected Day Summary & Transactions */}
-      <div className="lg:col-span-5 bg-white rounded-3xl border border-emerald-100/90 shadow-xs p-4 sm:p-5 space-y-4">
+      {/* Right/Bottom: Selected Day Receipt Panel (5 cols) */}
+      <div className="lg:col-span-5 bg-white rounded-2xl border border-[#E2E6DC] p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-base font-semibold text-[#112A22]">
-                สรุปยอดประจำวัน
-              </h3>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D8A80]">
+                {t.calendar.daySheetEyebrow}
+              </p>
               {selectedDate === todayIso && (
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  วันนี้
+                <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-[#DCE6D5] text-[#2E6644] border border-[#C6D5BC]">
+                  {t.common.today}
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#5A756A] mt-0.5">
-              {formatFullDateTH(selectedDate)}
+            <h3 className="text-base font-semibold text-[#1C241E] mt-0.5">
+              {t.calendar.daySummaryTitle}
+            </h3>
+            <p className="text-xs text-[#637066] mt-0.5">
+              {formatFullDate(selectedDate, lang)}
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => onAddForDate(selectedDate)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#397D54] hover:bg-[#2E6644] border border-[#2E6644] text-[#F6F7F2] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
-            เพิ่มรายการ
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+            {t.calendar.addItem}
           </button>
         </div>
 
         {/* Daily KPI Strip */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-2xl bg-[#F4FBF7] border border-emerald-100 p-2.5">
-            <p className="text-[11px] font-medium text-[#547266] flex items-center gap-1">
-              <ArrowDownLeft className="w-3 h-3 text-emerald-600" />
-              รายรับ
+          <div className="rounded-xl bg-[#F6F7F2] border border-[#E2E6DC] p-3">
+            <p className="text-[10px] font-medium text-[#637066] flex items-center gap-1">
+              <ArrowDownLeft className="w-3 h-3 text-[#397D54]" strokeWidth={1.5} />
+              {t.common.income}
             </p>
-            <p className="text-sm font-bold tabular-nums text-emerald-700 mt-1 truncate">
+            <p className="text-xs sm:text-sm font-semibold font-num text-[#397D54] mt-1.5 truncate">
               +{formatTHB(selectedDayData.income)}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#FFF6F7] border border-rose-100 p-2.5">
-            <p className="text-[11px] font-medium text-[#7A5259] flex items-center gap-1">
-              <ArrowUpRight className="w-3 h-3 text-rose-500" />
-              รายจ่าย
+          <div className="rounded-xl bg-[#F9ECEA]/60 border border-[#E8D2CE] p-3">
+            <p className="text-[10px] font-medium text-[#7A504C] flex items-center gap-1">
+              <ArrowUpRight className="w-3 h-3 text-[#A8423B]" strokeWidth={1.5} />
+              {t.common.expense}
             </p>
-            <p className="text-sm font-bold tabular-nums text-rose-600 mt-1 truncate">
+            <p className="text-xs sm:text-sm font-semibold font-num text-[#A8423B] mt-1.5 truncate">
               -{formatTHB(selectedDayData.expense)}
             </p>
           </div>
 
           <div
-            className={`rounded-2xl border p-2.5 ${
+            className={`rounded-xl border p-3 ${
               selectedDayData.items.length === 0
-                ? 'bg-slate-50 border-slate-200/70'
+                ? 'bg-[#EFF2E9] border-[#E2E6DC]'
                 : isSelectedPositive
-                  ? 'bg-emerald-50 border-emerald-200'
-                  : 'bg-rose-50 border-rose-200'
+                  ? 'bg-[#DCE6D5]/65 border-[#C6D5BC]'
+                  : 'bg-[#F9ECEA] border-[#E5C9C4]'
             }`}
           >
-            <p className="text-[11px] font-medium text-[#476458] flex items-center gap-1">
+            <p className="text-[10px] font-medium text-[#4F5B52] flex items-center gap-1">
               {isSelectedPositive ? (
-                <TrendingUp className="w-3 h-3 text-emerald-600" />
+                <TrendingUp className="w-3 h-3 text-[#397D54]" strokeWidth={1.5} />
               ) : (
-                <TrendingDown className="w-3 h-3 text-rose-500" />
+                <TrendingDown className="w-3 h-3 text-[#A8423B]" strokeWidth={1.5} />
               )}
-              สุทธิ
+              {t.common.net}
             </p>
             <p
-              className={`text-sm font-bold tabular-nums mt-1 truncate ${
+              className={`text-xs sm:text-sm font-semibold font-num mt-1.5 truncate ${
                 selectedDayData.items.length === 0
-                  ? 'text-slate-500'
+                  ? 'text-[#7D8A80]'
                   : isSelectedPositive
-                    ? 'text-emerald-700'
-                    : 'text-rose-600'
+                    ? 'text-[#2E6644]'
+                    : 'text-[#A8423B]'
               }`}
             >
               {formatSignedTHB(selectedDayData.net)}
@@ -381,66 +389,67 @@ export function DailyCalendarView({
           </div>
         </div>
 
-        {/* Selected Day Items */}
+        {/* Selected Day Items — Receipt Dashed List */}
         {selectedDayData.items.length === 0 ? (
-          <div className="py-10 flex flex-col items-center justify-center text-center border border-dashed border-emerald-200/80 rounded-2xl bg-[#F8FCFA]">
-            <div className="w-11 h-11 rounded-2xl bg-[#EEF7F2] text-emerald-600 flex items-center justify-center mb-2.5">
-              <Inbox className="w-5 h-5 opacity-75" />
+          <div className="py-10 flex flex-col items-center justify-center text-center border border-dashed border-[#D6DDD0] rounded-xl bg-[#F6F7F2]/60">
+            <div className="w-10 h-10 rounded-xl bg-[#EFF2E9] border border-[#E2E6DC] text-[#397D54] flex items-center justify-center mb-2.5">
+              <Inbox className="w-5 h-5" strokeWidth={1.5} />
             </div>
-            <p className="text-sm font-medium text-[#355347]">ยังไม่มีรายการในวันนี้</p>
-            <p className="text-xs text-[#6A867A] mt-0.5 mb-3">
-              สามารถกดเพิ่มรายการย้อนหลังสำหรับวันนี้ได้ทันที
-            </p>
+            <p className="text-sm font-medium text-[#1C241E]">{t.calendar.emptyTitle}</p>
+            <p className="text-xs text-[#637066] mt-0.5 mb-3.5">{t.calendar.emptyHint}</p>
             <button
               type="button"
               onClick={() => onAddForDate(selectedDate)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#397D54] hover:bg-[#2E6644] border border-[#2E6644] text-[#F6F7F2] text-xs font-medium active:scale-95 transition-all duration-150 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              บันทึกรายการของวันนี้
+              <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+              {t.calendar.addForDayBtn}
             </button>
           </div>
         ) : (
-          <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+          <div className="rounded-xl border border-[#E2E6DC] divide-y divide-dashed divide-[#DCE1D6] max-h-[420px] overflow-y-auto">
             {selectedDayData.items.map((tx) => {
               const cat = CATEGORY_MAP[tx.categoryId]
               const isConfirming = deletingId === tx.id
               return (
                 <div
                   key={tx.id}
-                  className="flex items-center gap-2.5 p-2.5 rounded-2xl border border-emerald-100/70 bg-[#FAFDFB] hover:bg-[#F1FAF5] transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2.5 bg-white hover:bg-[#F6F7F2] transition-colors"
                 >
                   <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${cat?.bgClass ?? 'bg-slate-100'} ${cat?.textClass ?? 'text-slate-600'}`}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-black/5 ${cat?.bgClass ?? 'bg-[#EFF2E9]'} ${cat?.textClass ?? 'text-[#4F5B52]'}`}
                   >
                     <CategoryIcon name={cat?.iconName ?? 'MoreHorizontal'} className="w-4 h-4" />
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-semibold text-[#112A22] truncate">
-                        {cat?.label ?? 'อื่นๆ'}
+                      <p className="text-sm font-medium text-[#1C241E] truncate">
+                        {getCategoryLabel(tx.categoryId)}
                       </p>
                       {tx.slipImage && (
                         <button
                           type="button"
                           onClick={() => onPreviewSlip(tx)}
-                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 hover:bg-emerald-200 cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[#DCE6D5] text-[#2E6644] border border-[#C6D5BC] hover:bg-[#CEDCC4] active:scale-95 transition-all duration-150 cursor-pointer shrink-0"
                         >
-                          <ReceiptText className="w-3 h-3" />
-                          สลิป
+                          <ReceiptText className="w-3 h-3" strokeWidth={1.5} />
+                          {t.common.slip}
                         </button>
                       )}
                     </div>
-                    <p className="text-xs text-[#617E72] truncate">
-                      {tx.note || (tx.type === 'income' ? 'บันทึกรายรับ' : 'บันทึกรายจ่าย')}
+                    <p className="text-xs text-[#637066] truncate">
+                      {tx.note ||
+                        (tx.type === 'income'
+                          ? t.list.defaultIncomeNote
+                          : t.list.defaultExpenseNote)}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span
-                      className={`text-sm font-bold tabular-nums ${
-                        tx.type === 'income' ? 'text-emerald-600' : 'text-rose-500'
+                      className={`text-sm font-semibold font-num ${
+                        tx.type === 'income' ? 'text-[#397D54]' : 'text-[#A8423B]'
                       }`}
                     >
                       {tx.type === 'income' ? '+' : '-'}
@@ -448,25 +457,25 @@ export function DailyCalendarView({
                     </span>
 
                     {isConfirming ? (
-                      <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-lg p-0.5">
+                      <div className="flex items-center gap-1 bg-[#F9ECEA] border border-[#E7CFCB] rounded-lg p-0.5">
                         <button
                           type="button"
                           onClick={() => {
                             onDelete(tx.id)
                             setDeletingId(null)
                           }}
-                          className="w-6 h-6 rounded-md bg-rose-500 text-white flex items-center justify-center cursor-pointer"
-                          aria-label="ยืนยันการลบ"
+                          className="w-6 h-6 rounded-md bg-[#A8423B] text-[#F6F7F2] flex items-center justify-center active:scale-95 transition-all duration-150 cursor-pointer"
+                          aria-label={t.common.confirmDelete}
                         >
-                          <Check className="w-3 h-3" />
+                          <Check className="w-3 h-3" strokeWidth={1.5} />
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeletingId(null)}
-                          className="w-6 h-6 rounded-md bg-white text-slate-500 flex items-center justify-center cursor-pointer"
-                          aria-label="ยกเลิกการลบ"
+                          className="w-6 h-6 rounded-md bg-white border border-[#E2E6DC] text-[#637066] flex items-center justify-center active:scale-95 transition-all duration-150 cursor-pointer"
+                          aria-label={t.common.cancelDelete}
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-3 h-3" strokeWidth={1.5} />
                         </button>
                       </div>
                     ) : (
@@ -474,18 +483,18 @@ export function DailyCalendarView({
                         <button
                           type="button"
                           onClick={() => onEdit(tx)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5A756A] hover:text-emerald-700 hover:bg-emerald-100/80 cursor-pointer"
-                          aria-label="แก้ไข"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#7D8A80] hover:text-[#397D54] hover:bg-[#DCE6D5]/70 active:scale-95 transition-all duration-150 cursor-pointer"
+                          aria-label={t.common.edit}
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeletingId(tx.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5A756A] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          aria-label="ลบ"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#7D8A80] hover:text-[#A8423B] hover:bg-[#F9ECEA] active:scale-95 transition-all duration-150 cursor-pointer"
+                          aria-label={t.common.delete}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                         </button>
                       </div>
                     )}
